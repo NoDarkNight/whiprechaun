@@ -171,7 +171,11 @@ class Player {
     for (const e of G.enemies) {
       if (!e.dead && hyp(e.x - x, midY(e) - y) < e.r + r + 2.5) this.whip(e, lash ? (snap ? 'crack' : 'pom') : 'spin');
     }
-    if (lash || hat.vigor > 0.15) this.batNear(x, y, r, away);
+    if (lash || hat.vigor > 0.15) {
+      this.batNear(x, y, r, away);
+      // A spinning hat bats with its outer half too, each part sending shots outwards.
+      if (!lash) for (let i = HAT_N >> 1; i < HAT_N; i += 2) { const n = hat.nodes[i]; this.batNear(n.x, n.y, 2.5, Math.atan2(n.y - a.y, n.x - a.x)); }
+    }
     for (const k of G.picks) if (k.kind === 'coin' && hyp(k.x - x, k.y - k.z - y) < r + 9) k.grab = true;
     for (const c of G.map.props) if (c.kind === 'crate' && hyp(c.x - x, c.y - 5 - y) < r + 8) { this.useful = true; breakCrate(c); }
 
@@ -239,7 +243,9 @@ class Player {
       }
       hat.hits.set(e, { a: hat.spinA, mul, pom: !cloth });
       this.spinHits++;
-      hat.vigor = Math.max(0, v - 0.11);
+      // Hits tire a spin. With Second Wind they do not, and merged, every hit speeds it up.
+      if (this.has('wind')) hat.vigor = this.rank('wind') === 2 ? v + 0.1 : v;
+      else hat.vigor = Math.max(0, v - 0.11);
       this.spinHit(e, mul, out, !cloth);
       return;
     }

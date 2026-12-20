@@ -125,7 +125,7 @@ function killEnemy(e) {
     addShake(10); Sfx.boom(); Sfx.roar();
   } else {
     addShake(1.5);
-    if (p.hat.mode === 'spin' && p.has('wind')) p.hat.vigor = p.rank('wind') === 2 ? 1 : Math.min(1, p.hat.vigor + 0.4);
+    if (p.hat.mode === 'spin' && p.has('wind')) p.hat.vigor += 0.4;
     if (e.burn > 0 && p.rank('ember') === 2) G.blasts.push({ x: e.x, y: midY(e), r: 34, dmg: p.dmg * 1.2, t: 0.08 });
     if (e.venom > 0 && p.rank('venom') === 2) {
       for (const o of G.enemies) {
@@ -149,6 +149,7 @@ function hurtPlayer(dmg, x, y) {
   if (p.inv > 0 || p.dashT > 0 || p.hp <= 0 || G.state !== 'play' || G.fadeTo) return;
   p.hp = Math.max(G.tutorial ? 1 : 0, p.hp - dmg);
   p.inv = 1.1;
+  if (p.has('wind')) p.hat.vigor = Math.min(p.hat.vigor, 1); // Second Wind's speed is lost when hurt
   const a = Math.atan2(p.y - 8 - y, p.x - x);
   p.kx = Math.cos(a) * 190; p.ky = Math.sin(a) * 190;
   G.flash = 0.25;

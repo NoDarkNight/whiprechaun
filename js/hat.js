@@ -112,7 +112,9 @@ class Hat {
       const was = this.charge;
       this.charge = Math.min(1, this.charge + dt / 0.75);
       if (was < 1 && this.charge === 1) cb.charged(this);
-      const sub = 3, v = this.vigor, seg = (this.len * (0.6 + 0.25 * this.charge) * (0.6 + 0.4 * v)) / HAT_N;
+      // A spin sped past full keeps its size but turns ever faster. However fast it goes, each step
+      // turns it a quarter radian at most, so no foe slips between two looks at the hat.
+      const v = this.vigor, sub = clamp(Math.ceil(((12 + 8 * this.charge) * (0.3 + 0.7 * v) * dt) / 0.25), 3, 60), seg = (this.len * (0.6 + 0.25 * this.charge) * (0.6 + 0.4 * Math.min(v, 1))) / HAT_N;
       for (let k = 0; k < sub; k++) {
         this.spinA += (this.side * (12 + 8 * this.charge) * (0.3 + 0.7 * v) * dt) / sub;
         let x = ax, y = ay - 2;
@@ -122,9 +124,9 @@ class Hat {
           x += Math.cos(a) * seg;
           y += Math.sin(a) * seg * 0.8;
           const n = this.nodes[i];
-          this.place(i, lerp(n.x, x, 0.6), lerp(n.y, y + (1 - v) * (i / HAT_N) * 16, 0.6));
+          this.place(i, lerp(n.x, x, 0.6), lerp(n.y, y + (1 - Math.min(v, 1)) * (i / HAT_N) * 16, 0.6));
         }
-        if (v > 0.25) this.trail.push({ x: this.tip.x, y: this.tip.y, r: this.radius() * 0.8 * v, life: 0.08, max: 0.08 });
+        if (v > 0.25 && k % Math.ceil(sub / 3) === 0) this.trail.push({ x: this.tip.x, y: this.tip.y, r: this.radius() * 0.8 * Math.min(v, 1.4), life: 0.08, max: 0.08 });
         cb.contact(this);
       }
     } else this.simulate(ax, ay, facing, floorY);

@@ -9,7 +9,7 @@ const RELICS = {
   steady: { name: 'Steady Hand', desc: 'Each crack in a row does 12% more damage. A clear miss resets it.', merged: 'Each crack in a row does 12% more damage. A clear miss only halves it.' },
   yarn: { name: 'Long Yarn', desc: 'Your hat is 35% longer, but the cloth does half damage.', merged: 'Your hat is 35% longer, and cracks shove foes far away. The cloth does half damage.', apply: (p) => { p.hat.len *= 1.35; } },
   heavy: { name: 'Heavy Pom', desc: 'Spinning does double damage. Quick lashes do 30% less.', merged: 'Spinning does double damage and throws foes back. Quick lashes do 30% less.', apply: (p) => { p.hat.pomR += 1.5; } },
-  wind: { name: 'Second Wind', desc: 'Any kill while you spin speeds the hat back up.', merged: 'Any kill while you spin brings the hat back to full speed.' },
+  wind: { name: 'Second Wind', desc: 'Your spin never tires. Kills speed it up, with no limit, until you get hurt.', merged: 'Your spin never tires. Every hit speeds it up, with no limit, until you get hurt.' },
   finish: { name: 'Big Finish', desc: 'Letting go of a spin hits 20% harder for each hit the spin landed.', merged: 'Letting go hits 20% harder for each hit the spin landed, and explodes.' },
   snowpom: { name: 'Snow Pom', desc: 'Cracks drop a snowball you can bat. Direct hits do 25% less damage.', merged: 'Cracks drop two snowballs you can bat. Direct hits do 25% less damage.' },
   splitter: { name: 'Splitter', desc: 'Anything you bat splits in two.', merged: 'Anything you bat splits in three.' },

@@ -401,6 +401,8 @@ function drawWorld(g) {
   }
 
   for (const s of G.shots) if (!(s.kind === 'ball' && s.neutral)) drawShot(g, s);
+  // A spin sped past full shows how far, over his head.
+  if (p.hat.mode === 'spin' && p.hat.vigor >= 1.05) drawText(g, `x${p.hat.vigor.toFixed(1)}`, p.x, p.y - 38, p.hat.vigor >= 2 ? '#ff7a66' : '#ffd84a', { align: 'center' });
   if (p.hat.mode === 'spin' && p.hat.charge >= 1 && Math.floor(G.time * 12) % 2) { g.fillStyle = '#ffd84a'; ring(g, p.hat.tip.x, p.hat.tip.y, p.hat.radius() + 3); }
 
   for (const q of G.parts) {
