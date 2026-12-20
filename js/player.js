@@ -175,12 +175,13 @@ class Player {
     for (const k of G.picks) if (k.kind === 'coin' && hyp(k.x - x, k.y - k.z - y) < r + 9) k.grab = true;
     for (const c of G.map.props) if (c.kind === 'crate' && hyp(c.x - x, c.y - 5 - y) < r + 8) { this.useful = true; breakCrate(c); }
 
-    if (!lash || hat.t / hat.dur < 0.3) return;
+    if (lash && hat.t / hat.dur < 0.3) return;
     const brushes = (px, py, pr) => {
       for (let i = 3; i < HAT_N; i += 2) if (hyp(px - hat.nodes[i].x, py - hat.nodes[i].y) < pr + 2.5) return true;
       return false;
     };
-    for (const e of G.enemies) if (!e.dead && !hat.hits.has(e) && brushes(e.x, midY(e), e.r)) this.whip(e, 'cloth');
+    // While spinning the whole hat sweeps round, so the cloth hits as well as the pom-pom.
+    for (const e of G.enemies) if (!e.dead && (!lash || !hat.hits.has(e)) && brushes(e.x, midY(e), e.r)) this.whip(e, lash ? 'cloth' : 'spinCloth');
     for (const c of G.map.props) if (c.kind === 'crate' && brushes(c.x, c.y - 5, 5)) { this.useful = true; breakCrate(c); }
   }
 
@@ -214,25 +215,37 @@ class Player {
     burst(x, y, ['#ffffff', color], 9, 115);
   }
 
-  // kind: 'cloth' (the rope), 'pom', 'crack' (the pom at full stretch) or 'spin'
+  // kind: 'cloth' (the rope), 'pom', 'crack' (the pom at full stretch), or 'spin' and 'spinCloth' while spinning
   whip(e, kind) {
     const hat = this.hat, seen = hat.hits.get(e);
     if (e.spawn > 0 || e.z > 14) return;
     const a = hat.nodes[0], out = Math.atan2(midY(e) - a.y, e.x - a.x);
-    if (kind === 'spin') {
-      if (seen !== undefined && hat.wob - seen < 0.22) return;
-      hat.hits.set(e, hat.wob);
+    // The cloth hits harder the nearer the foe is to the tip, so standing a step too close is not a dud.
+    // While spinning, "near the tip" means near the edge of the circle the hat sweeps.
+    const spinning = kind === 'spin' || kind === 'spinCloth', reach = spinning ? hyp(hat.tip.x - a.x, hat.tip.y - a.y) : hat.reach();
+    const near = clamp((hyp(e.x - a.x, midY(e) - a.y) / reach - 0.2) / 0.6, 0, 1);
+    if (spinning) {
+      // Each foe is hit at most once a turn, even one so close it touches the hat all the way round.
+      // If the cloth got there first, the pom-pom only adds the difference.
+      const cloth = kind === 'spinCloth', now = seen && Math.abs(hat.spinA - seen.a) < TAU * 0.8 ? seen : null;
+      if (now && (now.pom || cloth)) return;
       const v = hat.vigor;
+      let mul = 1.1 * (0.1 + 0.9 * v);
+      if (cloth) mul *= (0.45 + 0.75 * near) * (this.has('yarn') ? 0.5 : 1);
+      if (now) {
+        now.pom = true;
+        if (mul - now.mul > 0.02) this.spinHit(e, mul - now.mul, out);
+        return;
+      }
+      hat.hits.set(e, { a: hat.spinA, mul, pom: !cloth });
       this.spinHits++;
       hat.vigor = Math.max(0, v - 0.11);
-      this.spinHit(e, 1.1 * (0.1 + 0.9 * v), out);
+      this.spinHit(e, mul, out, !cloth);
       return;
     }
     if (seen === 'crack' || seen === 'pom' || (seen && kind === 'cloth')) return;
     hat.hits.set(e, kind);
 
-    // The cloth hits harder the nearer the foe is to the tip, so standing a step too close is not a dud.
-    const near = clamp((hyp(e.x - a.x, midY(e) - a.y) / hat.reach() - 0.2) / 0.6, 0, 1);
     const brushed = this.brushed.get(e), fresh = e.hp >= e.maxHp || (brushed && brushed.fresh);
     let mul = { cloth: 0.45 + 0.75 * near, pom: 1, crack: 2 }[kind] * (1 + 1.4 * hat.power) * (1 + 0.2 * Math.min(this.banked, 10) * (this.has('finish') ? 1 : 0));
     let kb = { cloth: 70, pom: 140, crack: 210 }[kind];
@@ -261,8 +274,9 @@ class Player {
   }
 
   // Shared by the whirling hat and the loose pom-pom.
-  spinHit(e, mul, ang) {
-    if (hitEnemy(e, this.dmg * mul * (this.has('heavy') ? 2 : 1), ang, this.rank('heavy') === 2 ? 290 : 100, 'spin')) this.status(e);
+  // Only the pom-pom carries a wool's effect, as when whipping.
+  spinHit(e, mul, ang, wool = true) {
+    if (hitEnemy(e, this.dmg * mul * (this.has('heavy') ? 2 : 1), ang, this.rank('heavy') === 2 ? 290 : 100, 'spin') && wool) this.status(e);
   }
 
   status(e) {
