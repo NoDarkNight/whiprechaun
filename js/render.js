@@ -132,6 +132,19 @@ function drawFoe(g, e) {
     g.globalAlpha = 1;
     if (e.frozen > 0) { rect(g, e.x - e.r + 1, e.y - lift - e.h + 2, 2, 5, '#fdf6ec'); rect(g, e.x - e.r + 4, e.y - lift - e.h + 2, 1, 3, '#fdf6ec'); }
   }
+  if (e.shield) {
+    // Nothing gets through this.
+    g.fillStyle = '#6fd3f2';
+    for (let k = 0; k < 3; k++) ring(g, e.x, midY(e), e.r + 9 + k + Math.sin(G.time * 5 + k) * 1.5);
+    g.fillStyle = '#fdf6ec';
+    for (let k = 0; k < 6; k++) { const a = G.time * 2.4 + (k / 6) * TAU; g.fillRect(Math.round(e.x + Math.cos(a) * (e.r + 10)), Math.round(midY(e) + Math.sin(a) * (e.r + 10)), 2, 2); }
+  }
+  if (mod('fire') && !e.hidden && !e.shield && e.spawn <= 0 && e.fire < FIRE_TELL) {
+    const k = 1 - e.fire / FIRE_TELL, fy = e.y - lift - e.h - 9;
+    glow(g, e.x, fy, 8 + k * 8, '#f08a24', 0.4);
+    g.fillStyle = '#d8323c'; disc(g, e.x, fy, 1.5 + k * 2.5);
+    g.fillStyle = '#ffd84a'; disc(g, e.x, fy + 0.5, 0.5 + k * 1.5);
+  }
   if (e.state === 'dizzy') {
     for (let i = 0; i < 3; i++) { const a = G.time * 6 + (i / 3) * TAU; rect(g, e.x + Math.cos(a) * (e.r + 1), e.y - e.h - 3 + Math.sin(a) * 2, 2, 2, '#ffd84a'); }
   }
@@ -164,6 +177,11 @@ function drawItem(g, it) {
     // Krampus's gifts stand on tall golden pillars, well apart from ordinary relics.
     drawSprite(g, SPR.goldPillar, it.x, it.y);
     capIcon(g, it.id, it.x - 6, it.y - 30 + bob);
+    return;
+  }
+  if (it.kind === 'look') {
+    glow(g, it.x, it.y - 8, 24, '#ffd84a', 0.25);
+    drawSprite(g, SPR.presents[it.t % SPR.presents.length | 0] || SPR.presents[0], it.x, it.y - 2 + bob);
     return;
   }
   if (it.stand) drawSprite(g, SPR.pedestal, it.x, it.y);
@@ -310,7 +328,7 @@ function drawWorld(g) {
   drawShadows(g, seen);
   if (G.floor === 1) {
     const r = m.rooms.find((q) => q.kind === 'start'), x = (r.x + r.w / 2) * TILE, y = (r.y + r.h) * TILE - 46;
-    [['WASD: move    Space: dash', '#c9d3e8'], ['Click: whip    Hold: wind up', '#c9d3e8'], ['Hit with the very tip to CRACK', '#ffd84a']]
+    [['WASD: move    Space or Shift: dash', '#c9d3e8'], ['Click: whip    Hold: wind up', '#c9d3e8'], ['Hit with the very tip to CRACK', '#ffd84a']]
       .forEach(([line, c], i) => drawText(g, line, x, y + i * 11, c, { align: 'center', alpha: 0.8 }));
   }
 
@@ -339,7 +357,7 @@ function drawWorld(g) {
   for (const [, fn] of list) fn();
   drawSwing(g, p);
 
-  for (const b of G.bombs) drawSprite(g, Math.floor(b.t * 16) % 2 ? SPR.bombLive : SPR.bomb, b.x, b.y - b.z);
+  for (const b of G.bombs) drawSprite(g, Math.floor(b.t * 16) % 2 ? SPR.bombLive : b.hot ? SPR.bombHot : SPR.bomb, b.x, b.y - b.z);
 
   drawFog(g, theme.void, vx, vy);
   g.restore();
@@ -394,6 +412,15 @@ function drawWorld(g) {
     g.fillStyle = r.c;
     const rad = lerp(r.r, r.to, 1 - Math.pow(1 - r.t / r.life, 2));
     ring(g, r.x, r.y, rad); ring(g, r.x, r.y, rad - 1);
+  }
+  for (const z of G.zaps) {
+    let x = z.x0, y = z.y0;
+    g.fillStyle = z.c || '#fff3b0';
+    for (let i = 1; i <= 5; i++) {
+      const wob = i < 5 ? 5 : 0, nx = lerp(z.x0, z.x1, i / 5) + rand(-wob, wob), ny = lerp(z.y0, z.y1, i / 5) + rand(-wob, wob);
+      pixLine(g, x, y, nx, ny, 2);
+      x = nx; y = ny;
+    }
   }
   for (const e of G.enemies) {
     if (e.spawn <= 0 && e.state.startsWith('tell')) drawText(g, '!', e.x, e.y - e.h - 14 - e.lift, '#ffd84a', { align: 'center' });
@@ -452,18 +479,24 @@ function drawHud(g) {
   g.drawImage(SPR.coin[0].c, 5, y);
   drawText(g, String(p.gold), 18, y + 2, '#ffd84a');
   // Dash meter
-  const ready = p.dashWait <= 0, w = 26;
-  rect(g, 5, y + 13, w + 2, 4, OUTLINE);
-  rect(g, 6, y + 14, w * (1 - p.dashWait / p.dashCd), 2, ready ? '#8fdc5c' : '#8a8ea8');
+  const w = p.maxDash > 1 ? 10 : 26;
+  for (let i = 0; i < p.maxDash; i++) {
+    const x = 5 + i * (w + 3), ready = i < p.dashes;
+    rect(g, x, y + 13, w + 2, 4, OUTLINE);
+    rect(g, x + 1, y + 14, ready ? w : i === p.dashes ? w * (1 - p.dashWait / p.dashCd) : 0, 2, ready ? '#8fdc5c' : '#8a8ea8');
+  }
 
   let rx = 5;
+  let over = null;
+  const point = (id, w) => { const m = Input.mouse; if (Input.aimMode === 'mouse' && m.x >= rx - 2 && m.x < rx + w && m.y >= V.H - 21) over = { id, x: rx }; };
   const badge = (id, merged) => {
+    point(id, 15);
     if (merged) { rect(g, rx - 1, V.H - 19, 15, 16, '#c9d3e8'); rect(g, rx, V.H - 18, 13, 14, '#2a1f3a'); }
     g.drawImage(SPR.icon[id].c, rx, V.H - 17);
     if (id === 'steady' && p.streak > 0) drawText(g, String(Math.min(p.streak, 10)), rx + 8, V.H - 9, '#ffd84a');
     rx += 17;
   };
-  if (p.cap) { capIcon(g, p.cap, rx, V.H - 17); rx += 21; }
+  if (p.cap) { point(p.cap, 19); capIcon(g, p.cap, rx, V.H - 17); rx += 21; }
   // A silver frame means merged.
   for (const id in p.relics) badge(id, p.relics[id] === 2);
 
@@ -474,12 +507,17 @@ function drawHud(g) {
     drawText(g, G.boss.def.name, V.W / 2, by - 10, '#fdf6ec', { align: 'center' });
     rect(g, x - 1, by - 1, bw + 2, 8, OUTLINE);
     rect(g, x, by, bw, 6, '#4a2030');
-    rect(g, x, by, (bw * Math.max(0, G.boss.hp)) / G.boss.maxHp, 6, '#d8323c');
-    rect(g, x, by, (bw * Math.max(0, G.boss.hp)) / G.boss.maxHp, 2, '#ff7a66');
-    rect(g, x + bw / 2, by, 1, 6, OUTLINE);
+    const full = (bw * Math.max(0, G.boss.hp)) / G.boss.maxHp, safe = G.boss.shield;
+    rect(g, x, by, full, 6, safe ? '#5a7a9a' : '#d8323c');
+    rect(g, x, by, full, 2, safe ? '#a9c4dc' : '#ff7a66');
+    // Marks show where the fight changes.
+    for (const k of G.boss.id === 'santa' ? [0.6, 0.25] : [0.5]) rect(g, x + bw * k, by, 1, 6, OUTLINE);
   }
   if (G.paused) return;
-  if (G.near) drawTooltip(g, G.near);
+  if (G.tutorial) drawLesson(g);
+  const far = !over && !G.near && hoveredItem();
+  if (over) drawCard(g, relicCard(over.id), over.x);
+  else if (G.near) drawTooltip(g, G.near); else if (far) drawTooltip(g, far, true);
   if (G.toast) drawToast(g, G.toast);
   if (G.banner) {
     const b = G.banner, a = clamp(Math.min(b.t * 4, (b.life - b.t) * 3), 0, 1);
@@ -514,29 +552,51 @@ function drawMinimap(g) {
   }
 }
 
-function drawTooltip(g, it) {
+// The item under the mouse, so a relic can be read from across the room.
+function hoveredItem() {
+  if (Input.aimMode !== 'mouse') return null;
+  const x = Input.mouse.x + G.view.x, y = Input.mouse.y + G.view.y;
+  return G.items.find((it) => ['relic', 'cap', 'purse', 'brew', 'look'].includes(it.kind) && Math.abs(x - it.x) < 11 && y < it.y + 4 && y > it.y - 34 && fogAt(it.x, it.y) < 0.4);
+}
+
+// What a carried relic or capstone does.
+function relicCard(id) {
+  if (CAPS[id]) return { title: CAPS[id].name, desc: CAPS[id].desc, extra: ['From Krampus. Only one per run.'] };
+  const r = RELICS[id], two = G.player.rank(id) === 2;
+  return { title: r.name + (two ? ' (merged)' : ''), desc: two ? r.merged : r.desc, extra: two ? [] : ['Merged: ' + (Found.has('merged', id) ? r.merged : '???')] };
+}
+
+function drawTooltip(g, it, far) {
   let title, desc, verb;
-  let extra = null;
+  const extra = [];
   if (it.kind === 'relic') {
-    const r = RELICS[it.id], owned = G.player.rank(it.id) === 1, known = Found.has('merged', it.id);
+    const r = RELICS[it.id], owned = G.player.rank(it.id) === 1, known = Found.has('merged', it.id), old = replacedBy(it.id, G.player);
     title = owned ? r.name + ' (second copy)' : r.name;
     desc = owned ? 'Merges with yours: ' + (known ? r.merged : '???') : r.desc;
-    if (!owned) extra = 'Merged: ' + (known ? r.merged : '???');
+    if (!owned) extra.push('Merged: ' + (known ? r.merged : '???'));
+    if (old) extra.push(`You can wear one wool. This replaces your ${G.player.rank(old) === 2 ? 'merged ' : ''}${RELICS[old].name}.`);
     verb = it.price ? `E: Buy for ${it.price}` : 'E: Take';
     if (it.trial && !it.trial.cleared) verb = 'E: Fight three waves for it';
   }
-  if (it.kind === 'cap') { title = CAPS[it.id].name; desc = CAPS[it.id].desc; extra = 'From Krampus. Only one per run.'; verb = Found.has('caps', it.id) ? 'E: Take' : 'E: Take, and unlock for good'; }
+  if (it.kind === 'cap') { title = CAPS[it.id].name; desc = CAPS[it.id].desc; extra.push('From Krampus. Only one per run.'); verb = Found.has('caps', it.id) ? 'E: Take' : 'E: Take, and unlock for good'; }
   if (it.kind === 'purse') { title = 'Purse'; desc = `${PURSE} gold instead.`; verb = 'E: Take'; }
   if (it.kind === 'brew') { title = 'Bowl of Clover'; desc = 'Heals two shamrocks.'; verb = `E: Buy for ${it.price}`; }
-  if (it.kind === 'portal') { title = 'End of the rainbow'; desc = `On to floor ${G.floor + 1}.`; verb = 'E: Jump in'; }
+  if (it.kind === 'look') { title = 'A present from Santa'; desc = `${LOOKS[it.slot][it.look].name} ${SLOTS[it.slot].toLowerCase()}, to wear from now on.`; verb = 'E: Take'; }
+  if (it.kind === 'portal') { title = 'End of the rainbow'; desc = it.home ? 'Home, with the hat.' : G.tutorial ? 'Your first run starts here.' : `On to floor ${G.floor + 1}.`; verb = 'E: Jump in'; }
+  if (far) verb = it.price ? `Costs ${it.price}. Walk up to it` : 'Walk up to it';
+  drawCard(g, { title, desc, extra, verb, poor: it.price > G.player.gold });
+}
+
+// A panel above the relic row: centred, or at x when that is given.
+function drawCard(g, { title, desc, extra = [], verb, poor }, left) {
   const lines = wrapText(desc, 190), from = lines.length;
-  if (extra) lines.push(...wrapText(extra, 190));
-  const w = Math.max(textWidth(title), textWidth(verb), ...lines.map(textWidth)) + 14, h = 28 + lines.length * 10;
-  const x = Math.round((V.W - w) / 2), y = V.H - h - 20;
+  for (const e of extra) lines.push(...wrapText(e, 190));
+  const w = Math.max(textWidth(title), verb ? textWidth(verb) : 0, ...lines.map(textWidth)) + 14, h = (verb ? 28 : 20) + lines.length * 10;
+  const x = left === undefined ? Math.round((V.W - w) / 2) : clamp(left - 2, 4, V.W - w - 4), y = V.H - h - 22;
   panel(g, x, y, w, h);
   drawText(g, title, x + 7, y + 6, '#ffd84a');
   lines.forEach((l, i) => drawText(g, l, x + 7, y + 17 + i * 10, i < from ? '#fdf6ec' : '#8fa0c4', { outline: false }));
-  drawText(g, verb, x + 7, y + 17 + lines.length * 10, it.price && it.price > G.player.gold ? '#ff7a66' : '#8fdc5c', { outline: false });
+  if (verb) drawText(g, verb, x + 7, y + 17 + lines.length * 10, poor ? '#ff7a66' : '#8fdc5c', { outline: false });
 }
 
 function drawToast(g, t) {
@@ -637,7 +697,7 @@ const Demo = {
     const [c, q] = this.buf || (this.buf = makeCanvas(220, 100));
     q.clearRect(0, 0, 220, 100);
     shadow(q, 110, 80, 7);
-    wearHat(q, this.hat, { pom: ['#fdf6ec', '#a9b8da'], smear: '#fdf6ec' }, 110, 80, this.face, G.time % 3 < 0.12 ? SPR.heroBlink : SPR.hero);
+    wearHat(q, this.hat, { pom: LOOK.pom, smear: LOOK.pom[0] }, 110, 80, this.face, G.time % 3 < 0.12 ? SPR.heroBlink : SPR.hero);
     if (this.ring > 0) { q.fillStyle = '#ffd84a'; const rr = 18 * (1 - this.ring / 0.16) + 4; ring(q, this.hat.tip.x, this.hat.tip.y, rr); ring(q, this.hat.tip.x, this.hat.tip.y, rr - 1); }
     g.drawImage(c, Math.round(cx - 110 * s), Math.round(footY - 80 * s), 220 * s, 100 * s);
   },
@@ -655,22 +715,18 @@ function drawTitle(g) {
   if (!titleBg) { titleBg = makeTitleBg(); logoC = makeLogo('WHIPRECHAUN', clamp(Math.floor((V.W - 24) / 69), 2, 5)); }
   g.drawImage(titleBg, 0, 0);
   const ground = Math.round(V.H * 0.86);
-  Demo.draw(g, V.W / 2, ground, 2);
+  if (Menu.page === 'main') Demo.draw(g, V.W / 2 + 64, ground, 2);
   drawSnow(g);
   const ly = Math.round(V.H * 0.09 + Math.sin(G.time * 1.4) * 1.5);
   g.drawImage(logoC, Math.round((V.W - logoC.width) / 2), ly);
   drawText(g, 'He stole Santa\'s hat. It hits back.', V.W / 2, ly + logoC.height + 5, '#fdf6ec', { align: 'center' });
-  if (G.time % 1.1 < 0.8) drawText(g, 'Click or press Enter to start', V.W / 2, V.H - 24, '#ffd84a', { align: 'center' });
-  const b = loadBest();
-  const rec = b.wins ? `Wins ${b.wins}   Best time ${clock(b.time)}` : b.floor ? `Deepest floor ${b.floor}` : 'WASD move   Mouse whip   Space dash';
-  drawText(g, rec + '   C: Record', V.W / 2, V.H - 12, '#4a5c94', { align: 'center', outline: false });
-  if (G.record) drawRecord(g);
+  Menu.draw(g);
 }
 
 // A two-column list. W/S, the arrows or the mouse pick an entry, and its details show below.
-function drawList(g, list, top) {
+function drawList(g, list, top, gap = 15) {
   const rows = Math.ceil(list.length / 2), x0 = Math.round(V.W / 2 - 150);
-  const spot = (i) => [x0 + Math.floor(i / rows) * 152, top + (i % rows) * 15];
+  const spot = (i) => [x0 + Math.floor(i / rows) * 152, top + (i % rows) * gap];
   if (Input.aimMode === 'mouse') {
     list.forEach((o, i) => {
       const [x, y] = spot(i);
@@ -680,18 +736,18 @@ function drawList(g, list, top) {
   G.pick = ((G.pick % list.length) + list.length) % list.length;
   list.forEach((o, i) => {
     const [x, y] = spot(i);
-    if (i === G.pick) rect(g, x - 4, y - 4, 148, 15, '#4a3148');
+    if (i === G.pick) rect(g, x - 4, y - 4, 148, gap, '#4a3148');
     if (CAPS[o.icon]) capIcon(g, o.icon, x, y - 2); else if (o.icon) g.drawImage(SPR.icon[o.icon].c, x, y - 2); else drawText(g, '?', x + 4, y, '#4a4a64');
     drawText(g, o.name, x + 17, y, o.color || '#ffd84a');
   });
-  let y = top + rows * 15 + 6;
+  let y = top + rows * gap + 6;
   for (const [text, color] of list[G.pick].notes) for (const l of wrapText(text, 290)) { drawText(g, l, V.W / 2, y, color, { align: 'center' }); y += 10; }
 }
 
 const capEntry = (id) => ({ icon: id, name: CAPS[id].name, color: '#8fdc5c', notes: [[CAPS[id].desc, '#fdf6ec']] });
 
 function drawRecord(g) {
-  g.globalAlpha = 0.88; rect(g, 0, 0, V.W, V.H, '#120c1c'); g.globalAlpha = 1;
+  g.globalAlpha = 0.94; rect(g, 0, 0, V.W, V.H, '#120c1c'); g.globalAlpha = 1;
   drawText(g, 'RECORD', V.W / 2, 8, '#ffd84a', { align: 'center', scale: 2 });
   const dim = '#8a8ea8', list = byName(RELICS).map((id) => {
     const r = RELICS[id];
@@ -699,7 +755,7 @@ function drawRecord(g) {
     return { icon: id, name: r.name, notes: [[r.desc, '#fdf6ec'], ['Merged: ' + (Found.has('merged', id) ? r.merged : '???'), '#8fa0c4']] };
   });
   list.push(...byName(CAPS).map((id) => (Found.has('caps', id) ? capEntry(id) : { name: '???', color: dim, notes: [['Krampus keeps this one in his sack.', dim]] })));
-  drawList(g, list, 32);
+  drawList(g, list, 30, 14);
   drawText(g, 'Esc: Back', V.W / 2, V.H - 13, dim, { align: 'center' });
 }
 
@@ -713,7 +769,7 @@ function drawPause(g) {
   });
   if (p.cap) list.push(capEntry(p.cap));
   if (!list.length) {
-    [['Move', 'W A S D'], ['Whip', 'Click, or arrows (two for diagonals)'], ['Wind up', 'Hold, then release'], ['Dash', 'Space or right click'], ['Use', 'E'], ['Mute', 'M']].forEach(([a, b], i) => {
+    [['Move', 'W A S D'], ['Whip', 'Click, or arrows (two for diagonals)'], ['Wind up', 'Hold, then release'], ['Dash', 'Space, Shift or right click'], ['Use', 'E'], ['Mute', 'M']].forEach(([a, b], i) => {
       drawText(g, a, V.W / 2 - 12, 44 + i * 13, '#8fdc5c', { align: 'right' });
       drawText(g, b, V.W / 2, 44 + i * 13);
     });
@@ -721,7 +777,7 @@ function drawPause(g) {
   } else {
     drawList(g, list, 38);
   }
-  drawText(g, 'Esc: Resume     R: New run     M: Sound ' + (Sfx.muted ? 'off' : 'on'), V.W / 2, V.H - 18, '#fdf6ec', { align: 'center' });
+  drawText(g, 'Esc: Resume    R: New run    Q: Main menu    M: Sound ' + (Sfx.muted ? 'off' : 'on'), V.W / 2, V.H - 18, '#fdf6ec', { align: 'center' });
 }
 
 function drawEnd(g, won) {
@@ -731,13 +787,14 @@ function drawEnd(g, won) {
   const y = Math.round(V.H * 0.14);
   drawText(g, won ? 'HAT SECURED' : 'OUT OF LUCK', V.W / 2, y, won ? '#8fdc5c' : '#ff7a66', { align: 'center', scale: 3, alpha: a });
   drawText(g, won ? 'Santa buys a new one. Yours is warmer anyway.' : 'The hat waits for the next leprechaun.', V.W / 2, y + 30, '#fdf6ec', { align: 'center', alpha: a });
-  const rows = [['Floor', `${G.floor} of ${LAST_FLOOR}`], ['Time', clock(G.runTime)], ['Foes whipped', G.kills], ['Cracks landed', G.cracks], ['Gold found', G.player.goldTotal], ['Seed', G.seed]];
+  const res = G.result || { score: 0, coins: 0, reward: 1 };
+  const rows = [['Score', res.score], ['Coins for the menu', `+${res.coins}${res.reward > 1 ? ` (x${res.reward.toFixed(2)})` : ''}`], ['Floor', `${G.floor} of ${LAST_FLOOR}`], ['Time', clock(G.runTime)], ['Foes whipped', G.kills], ['Cracks landed', G.cracks], ['Seed', G.seed]];
   rows.forEach(([k, v], i) => {
     drawText(g, k, V.W / 2 - 8, y + 48 + i * 12, '#c9d3e8', { align: 'right', alpha: a });
     drawText(g, String(v), V.W / 2 + 4, y + 48 + i * 12, '#ffd84a', { alpha: a });
   });
-  if (G.newBest) drawText(g, 'New best!', V.W / 2, y + 48 + rows.length * 12 + 2, '#8fdc5c', { align: 'center', alpha: a });
-  if (G.deadT > 1.2 && G.time % 1.1 < 0.8) drawText(g, 'Click or press Enter to go again', V.W / 2, V.H - 16, '#ffd84a', { align: 'center' });
+  if (res.best) drawText(g, 'New best score!', V.W / 2, y + 48 + rows.length * 12 + 2, '#8fdc5c', { align: 'center', alpha: a });
+  if (G.deadT > 1.2) Menu.zones().forEach((z, i) => Menu.button(g, z, i));
 }
 
 function render() {

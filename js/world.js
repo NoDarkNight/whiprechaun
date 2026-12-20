@@ -6,7 +6,7 @@ const G = {
   map: null, player: null, enemies: [], shots: [], bombs: [], picks: [], items: [], parts: [], floats: [],
   blasts: [], rings: [], herds: [], cam: { x: 0, y: 0 }, view: { x: 0, y: 0 }, shake: 0, stop: 0, slow: 0, flash: 0,
   fade: 0, fadeTo: null, banner: null, toast: null, near: null, kills: 0, cracks: 0, boss: null, flow: null, flowT: 0,
-  winT: 0, deadT: 0, record: false, pick: 0,
+  deadT: 0, pick: 0, mods: new Set(), zaps: [], ended: false, result: null, tutorial: false, lesson: null,
 };
 
 // ---------- tiles and movement ----------
@@ -83,19 +83,25 @@ function splat(x, y, colors, n = 14) {
 const midY = (e) => e.y - e.h * 0.45 - e.z - e.lift;
 
 function hitEnemy(e, dmg, ang, kb, kind = 'pom') {
+  const dot = kind === 'burn' || kind === 'venom';
+  if (e.shield) {
+    if (!dot && !(e.clang > G.time)) { e.clang = G.time + 0.3; Sfx.deflect(); burst(e.x, midY(e), ['#6fd3f2', '#fdf6ec'], 6, 90); }
+    return false;
+  }
   if (e.dead || e.spawn > 0 || e.z > 14) return false;
   if (e.hidden) { e.hidden = false; e.t = 0.2; }
   if (e.frozen > 0) dmg *= 1.25;
   dmg = Math.max(1, Math.round(dmg));
   e.hp -= dmg;
+  if (e.gates.length) e.hp = Math.max(e.hp, Math.ceil(e.maxHp * e.gates[0])); // Santa's storms cannot be skipped
   e.flash = 0.09;
   e.squash = 0.14;
   e.kx += (Math.cos(ang) * kb) / e.mass;
   e.ky += (Math.sin(ang) * kb) / e.mass;
   const crack = kind === 'crack';
-  const color = crack ? '#ffd84a' : kind === 'burn' ? '#f08a24' : '#fdf6ec';
+  const color = crack ? '#ffd84a' : kind === 'burn' ? '#f08a24' : kind === 'venom' ? '#8fdc5c' : kind === 'zap' ? '#fff3b0' : '#fdf6ec';
   floatText(e.x, midY(e) - e.h * 0.6, dmg, color, { big: crack });
-  if (kind !== 'burn') {
+  if (!dot) {
     Sfx.thud();
     burst(e.x, midY(e), e.def.bits, crack ? 9 : 4, crack ? 130 : 80, { dir: ang, g: 180, up: 30 });
   }
@@ -111,6 +117,7 @@ function killEnemy(e) {
   const boss = e.def.boss, p = G.player;
   burst(e.x, midY(e), e.def.bits, boss ? 90 : 18, boss ? 220 : 130, { g: 260, up: 60, life: 0.8, size: boss ? 3 : 2 });
   splat(e.x, e.y, e.def.bits, boss ? 70 : 14);
+  if (e.id === 'krampus') Save.data.stats.krampus++;
   if (boss) {
     for (const o of G.enemies) if (!o.dead) { o.gold = 0; killEnemy(o); }
     G.shots.length = 0; G.bombs.length = 0; G.herds.length = 0;
@@ -120,6 +127,14 @@ function killEnemy(e) {
     addShake(1.5);
     if (p.hat.mode === 'spin' && p.has('wind')) p.hat.vigor = p.rank('wind') === 2 ? 1 : Math.min(1, p.hat.vigor + 0.4);
     if (e.burn > 0 && p.rank('ember') === 2) G.blasts.push({ x: e.x, y: midY(e), r: 34, dmg: p.dmg * 1.2, t: 0.08 });
+    if (e.venom > 0 && p.rank('venom') === 2) {
+      for (const o of G.enemies) {
+        if (o.dead || o.hidden || o.spawn > 0 || hyp(o.x - e.x, o.y - e.y) > 60) continue;
+        o.venom = 4; o.dose = Math.max(o.dose, e.dose);
+        G.zaps.push({ x0: e.x, y0: midY(e), x1: o.x, y1: midY(o), t: 0, life: 0.2, c: '#8fdc5c' });
+      }
+      burst(e.x, midY(e), ['#8fdc5c', '#3fae4a'], 14, 90);
+    }
     if (e.frozen > 0) {
       Sfx.bell();
       for (let i = 0; i < 5; i++) shoot('shard', e.x, midY(e), (i / 5) * TAU + e.seed, 75, { neutral: true, dmg: p.dmg * 0.5, life: 1.4 });
@@ -132,7 +147,7 @@ function killEnemy(e) {
 function hurtPlayer(dmg, x, y) {
   const p = G.player;
   if (p.inv > 0 || p.dashT > 0 || p.hp <= 0 || G.state !== 'play' || G.fadeTo) return;
-  p.hp = Math.max(0, p.hp - dmg);
+  p.hp = Math.max(G.tutorial ? 1 : 0, p.hp - dmg);
   p.inv = 1.1;
   const a = Math.atan2(p.y - 8 - y, p.x - x);
   p.kx = Math.cos(a) * 190; p.ky = Math.sin(a) * 190;
@@ -140,10 +155,10 @@ function hurtPlayer(dmg, x, y) {
   addShake(6); hitStop(0.09); Sfx.hurt();
   burst(p.x, p.y - 8, ['#3fae4a', '#8fdc5c', '#d8323c'], 12, 120, { g: 200, up: 40 });
   if (p.hp <= 0) {
-    G.state = 'dead'; G.deadT = 0; G.slow = 1.2;
+    G.state = 'dead'; G.deadT = 0; G.pick = 0; G.slow = 1.2;
     p.hat.mode = 'idle'; p.hat.charge = 0;
     Music.play(null);
-    saveBest(false);
+    finishRun(false);
   }
 }
 
@@ -223,8 +238,8 @@ function updateBlasts(dt) {
   }
 }
 
-function lob(x, y, tx, ty, dur) {
-  G.bombs.push({ x0: x, y0: y, x1: tx, y1: ty, x, y, z: 0, t: 0, dur, friendly: false });
+function lob(x, y, tx, ty, dur, hot = false) {
+  G.bombs.push({ x0: x, y0: y, x1: tx, y1: ty, x, y, z: 0, t: 0, dur, hot, friendly: false });
 }
 
 const RAINBOW = ['#d8323c', '#f08a24', '#ffd84a', '#3fae4a', '#6fd3f2', '#e078b8'];
@@ -368,7 +383,16 @@ function useItem(it) {
   const refuse = (msg, color) => { Sfx.deny(); floatText(it.x, it.y - 26, msg, color, { life: 1 }); };
   if (it.kind === 'portal') {
     Sfx.relic();
-    fadeTo(() => startFloor(G.floor + 1));
+    if (G.tutorial) fadeTo(() => { leaveTutorial(); newRun(); });
+    else if (it.home) fadeTo(goHome); else fadeTo(() => startFloor(G.floor + 1));
+    return;
+  }
+  if (it.kind === 'look') {
+    const l = LOOKS[it.slot][it.look];
+    G.toast = { icon: 'present', name: `${l.name} ${SLOTS[it.slot].toLowerCase()}`, desc: 'Put it on in the Wardrobe, on the main menu.', t: 0, life: 4 };
+    Sfx.relic();
+    burst(it.x, it.y - 8, ['#ffd84a', '#fdf6ec', '#d8323c'], 24, 130, { g: 120, up: 30, life: 0.7 });
+    G.items = G.items.filter((o) => o !== it);
     return;
   }
   if (it.trial && !it.trial.cleared) { lockRoom(it.trial); return; }
@@ -437,6 +461,7 @@ function makeWave(budget, pool) {
 }
 
 function spawnWave(room, ids) {
+  if (mod('double')) ids = [...ids, ...ids];
   updateFlow();
   const p = G.player, spots = [];
   for (let y = room.y; y < room.y + room.h; y++) {
@@ -456,6 +481,7 @@ function lockRoom(room) {
   room.gateT = 0;
   for (const t of room.gates) G.map.set(t.x, t.y, GATE);
   Sfx.lock(); addShake(2);
+  if (room.kind === 'lesson') { startLesson(room); return; }
   if (room.kind === 'boss') {
     const last = G.floor === LAST_FLOOR;
     G.boss = makeFoe(last ? 'santa' : 'krampus', room.cx * TILE + 80, room.cy * TILE + 16, room, 1.6);
@@ -481,6 +507,23 @@ function lockRoom(room) {
   spawnWave(room, room.waves.shift());
 }
 
+// Beating Santa pays in looks. They are saved at once, so closing the game cannot lose them.
+function santaDrops(x, y) {
+  const won = G.rng.shuffle(Save.santaLeft()).slice(0, rewardFor(G.mods) >= 2 ? 3 : 2);
+  if (won.length < 2) dropCoins(x, y, 60);
+  won.forEach(({ slot, id }, i) => {
+    Save.grant(slot, id);
+    G.items.push({ kind: 'look', slot, look: id, x: x + (i - (won.length - 1) / 2) * 44, y: y + 46, t: i });
+  });
+  G.items.push({ kind: 'portal', home: true, x, y: y - 20, t: 0 });
+  Music.play('title');
+}
+function goHome() {
+  for (const k of G.picks) if (k.kind === 'coin') G.player.goldTotal += k.value;
+  finishRun(true);
+  G.state = 'win'; G.deadT = 0; G.pick = 0;
+}
+
 function openRoom(room) {
   room.locked = false;
   room.cleared = true;
@@ -490,8 +533,12 @@ function openRoom(room) {
   }
   Sfx.clear();
   const x = room.cx * TILE + 16, y = room.cy * TILE + 18;
+  if (room.kind === 'lesson') {
+    if (room.gx === 3) G.items.push({ kind: 'portal', x, y, t: 0 });
+    return;
+  }
   if (room.kind === 'boss') {
-    if (G.floor === LAST_FLOOR) { G.winT = 2.2; return; }
+    if (G.floor === LAST_FLOOR) { santaDrops(x, y); return; }
     G.player.heal(2);
     dropCoins(x, y, 20);
     offer(x, y + 46, 'sack', sackOffer(), 44);
@@ -553,12 +600,9 @@ function updateRooms(dt) {
   updateFog(dt);
   const inside = roomAt(p.x, p.y - 2, 10);
   if (inside && !inside.cleared && !inside.locked && inside.kind !== 'trial') lockRoom(inside);
-  if (p.room.locked && !G.enemies.some((e) => e.room === p.room && !e.dead && !e.hidden)) {
+  if (p.room.kind === 'lesson') updateLesson(dt);
+  else if (p.room.locked && !G.enemies.some((e) => e.room === p.room && !e.dead && !e.hidden)) {
     if (p.room.waves.length) spawnWave(p.room, p.room.waves.shift()); else openRoom(p.room);
-  }
-  if (G.winT > 0) {
-    G.winT -= dt;
-    if (G.winT <= 0) fadeTo(() => { G.state = 'win'; G.deadT = 0; saveBest(true); Music.play('title'); });
   }
 }
 
@@ -591,8 +635,8 @@ function fadeTo(fn) { if (!G.fadeTo) { G.fadeTo = fn; G.fade = 0; } }
 function startFloor(n) {
   G.floor = n;
   G.map = generateFloor(n, G.rng);
-  for (const k of ['enemies', 'shots', 'bombs', 'picks', 'items', 'parts', 'floats', 'blasts', 'rings', 'herds']) G[k] = [];
-  G.boss = null; G.winT = 0; G.near = null;
+  for (const k of ['enemies', 'shots', 'bombs', 'picks', 'items', 'parts', 'floats', 'blasts', 'rings', 'herds', 'zaps']) G[k] = [];
+  G.boss = null; G.near = null;
   const p = G.player, start = G.map.rooms.find((r) => r.kind === 'start');
   p.x = start.cx * TILE + 16; p.y = start.cy * TILE + 18;
   p.kx = p.ky = p.vx = p.vy = 0;
@@ -628,29 +672,23 @@ function startFloor(n) {
   G.map.props = G.map.props.filter((c) => !c.dead);
   updateFlow();
   const theme = THEMES[G.map.theme];
-  G.banner = { title: theme.name, sub: `Floor ${n} of ${LAST_FLOOR}`, t: 0, life: 2.4, c: '#ffd84a' };
+  G.banner = n === 0 ? null : { title: theme.name, sub: `Floor ${n} of ${LAST_FLOOR}`, t: 0, life: 2.4, c: '#ffd84a' };
   Music.play(theme.music);
 }
 
 function newRun(seed) {
   G.seed = (seed === undefined ? Math.floor(Math.random() * 1e6) : seed) >>> 0;
   G.rng = new RNG(G.seed);
-  G.player = new Player();
+  G.mods = new Set(Save.data.mods);
+  G.ended = false; G.result = null; G.tutorial = false; G.lesson = null;
+  dress(Save.data.wear);
+  const p = G.player = new Player();
+  if (mod('stubby')) { p.hat.len *= 0.55; p.dmg *= 2; }
+  if (mod('endless')) { p.hat.len *= 1.8; p.dmg *= 0.25; }
+  if (mod('leaf')) p.hp = p.maxHp = 2;
+  if (mod('fire')) p.dashes = p.maxDash = 3;
   G.kills = 0; G.cracks = 0; G.runTime = 0; G.slow = 0; G.toast = null;
   G.state = 'play';
   G.paused = false;
   startFloor(1);
-}
-
-const SAVE_KEY = 'whiprechaun-best';
-const NO_BEST = { floor: 0, wins: 0, time: 0 };
-function loadBest() {
-  try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || { ...NO_BEST }; } catch (e) { return { ...NO_BEST }; }
-}
-function saveBest(won) {
-  const b = loadBest();
-  G.newBest = G.floor > b.floor || (won && (!b.time || G.runTime < b.time));
-  b.floor = Math.max(b.floor, G.floor);
-  if (won) { b.wins++; b.time = b.time ? Math.min(b.time, G.runTime) : G.runTime; }
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(b)); } catch (e) { /* storage blocked: no record kept */ }
 }

@@ -6,6 +6,9 @@ const CRUMB = ['#c98850', '#9a5b34', '#fdf6ec'];
 const SNOW = ['#fdf6ec', '#c9d3e8', '#8fa0c4'];
 
 const FOES = {
+  // Stands still in the tutorial and cannot be beaten.
+  dummy: { cost: 99, hp: 99999, r: 7, h: 15, speed: 0, mass: 1e6, gold: 0, harmless: true, bits: CRUMB, walk: ['dummy'], ai() {} },
+
   ginger: {
     cost: 1, hp: 14, r: 6, h: 13, speed: 56, mass: 0.8, gold: 1, bits: CRUMB,
     walk: ['ginger', 'ginger2', 'ginger', 'ginger3'],
@@ -158,7 +161,7 @@ const FOES = {
             G.rings.push({ x: e.x, y: e.y, r: 8, to: 34, t: 0, life: 0.25, c: '#f08a24' });
             burst(e.x, e.y, ['#8a8ea8', '#4a4a64'], 24, 160, { up: 20 });
             if (distTo(e) < 32) hurtPlayer(2, e.x, e.y);
-            coals(e.x, e.y - 10, angry ? 14 : 10, TAU / (angry ? 14 : 10), 95);
+            volley('coal', e.x, e.y - 10, angry ? 14 : 10, TAU / (angry ? 14 : 10), 95);
             if (--e.reps > 0) { e.state = 'tellLeap'; e.t = 0.35; } else rest(e, 1 * k);
           }
           break;
@@ -177,7 +180,7 @@ const FOES = {
           break;
         case 'tellCoal':
           if (e.t <= 0) {
-            coals(e.x, e.y - 18, angry ? 7 : 5, 0.2, 135);
+            volley('coal', e.x, e.y - 18, angry ? 7 : 5, 0.2, 135);
             Sfx.throwIt();
             if (--e.reps > 0) e.t = 0.42; else rest(e, 0.9 * k);
           }
@@ -212,11 +215,47 @@ const FOES = {
       const p = G.player, angry = e.hp < e.maxHp * 0.5, k = angry ? 0.7 : 1;
       const r = e.room, x0 = r.x * TILE, x1 = (r.x + r.w) * TILE;
       e.t -= dt;
+      if (e.gates.length && e.hp <= e.maxHp * e.gates[0] + 1 && e.state !== 'storm') {
+        // Twice in the fight he takes to the air. Nothing can hurt him until the storm blows out.
+        e.gates.shift();
+        e.state = 'storm'; e.t = e.gates.length ? 10 : 13; e.beat = 1.3; e.reps = 0; e.shield = true;
+        G.banner = { title: 'UNTOUCHABLE', sub: 'Dodge until the storm blows out', t: 0, life: 2, c: '#6fd3f2' };
+        Sfx.roar(); Sfx.bell(); addShake(6);
+      }
       switch (e.state) {
+        case 'storm':
+          e.z = lerp(e.z, e.t < 0.4 ? 0 : 34 + Math.sin(G.time * 3) * 3, 0.08);
+          e.x = lerp(e.x, (x0 + x1) / 2, 0.04); e.y = lerp(e.y, (r.y + r.h / 2) * TILE, 0.04);
+          if (Math.random() < 0.6) burst(e.x + rand(-60, 60), e.y - rand(0, 60), SNOW, 1, 60, { life: 0.5 });
+          e.beat -= dt;
+          if (e.beat <= 0 && e.t > 1.4) {
+            const late = !e.gates.length, kind = e.reps++ % 3;
+            e.beat = late ? 1.6 : 2;
+            if (kind === 0) herds(r, late ? 5 : 4, 0.95);
+            if (kind === 1 || (late && kind === 2)) {
+              // Burning parcels fall all over the room, one of them on the player.
+              for (let i = 0; i < (late ? 8 : 7); i++) {
+                const s = i ? freeSpot(r, 30) : p;
+                lob(clamp(s.x + rand(-40, 40), x0, x1), s.y - 70, clamp(s.x, x0 + 10, x1 - 10), clamp(s.y, r.y * TILE + 10, (r.y + r.h) * TILE - 6), 1.15, true);
+              }
+              Sfx.throwIt();
+            }
+            if (kind === 2) {
+              const n = late ? 14 : 12, a = Math.atan2(p.y - 8 - (e.y - 10), p.x - e.x);
+              for (let i = 0; i < n; i++) shoot('ember', e.x, e.y - 10, a + (i / n) * TAU, 88, { hot: true });
+              Sfx.ho();
+            }
+          }
+          if (e.t <= 0) {
+            e.shield = false; e.z = 0; e.squash = 0.25; e.state = 'dizzy'; e.t = 3;
+            Sfx.boom(); addShake(7);
+            G.rings.push({ x: e.x, y: e.y, r: 8, to: 34, t: 0, life: 0.25, c: '#6fd3f2' });
+          }
+          break;
         case 'ho':
           if (e.t <= 0) {
-            const n = angry ? 16 : 12, off = e.reps * 0.13;
-            for (let i = 0; i < n; i++) shoot('note', e.x, e.y - 16, (i / n) * TAU + off, 92 + e.reps * 8);
+            const n = angry ? 16 : 12;
+            volley('note', e.x, e.y - 16, n, TAU / n, 92 + e.reps * 8);
             floatText(e.x, e.y - 44, 'HO!', '#ff7a66', { big: true, life: 0.8 });
             Sfx.ho(); addShake(3); e.squash = 0.2;
             if (--e.reps > 0) e.t = 0.5; else rest(e, 1 * k);
@@ -225,7 +264,7 @@ const FOES = {
         case 'toss':
           if (e.t <= 0) {
             const a = rand(0, TAU), d = e.reps % 2 ? 0 : rand(20, 55);
-            lob(e.x, e.y - 8, clamp(p.x + Math.cos(a) * d, x0 + 10, x1 - 10), clamp(p.y + Math.sin(a) * d, r.y * TILE + 10, (r.y + r.h) * TILE - 6), 0.9);
+            lob(e.x, e.y - 8, clamp(p.x + Math.cos(a) * d, x0 + 10, x1 - 10), clamp(p.y + Math.sin(a) * d, r.y * TILE + 10, (r.y + r.h) * TILE - 6), 0.9, !!(e.reps % 2));
             Sfx.throwIt(); e.squash = 0.1;
             if (--e.reps > 0) e.t = 0.2 * k; else rest(e, 1.1 * k);
           }
@@ -253,7 +292,7 @@ const FOES = {
           if (Math.abs(e.x - bx) < 0.01) e.vx *= -0.8;
           if (Math.abs(e.y - by) < 0.01) e.vy *= -0.8;
           if (Math.random() < 0.4) burst(e.x, e.y, SNOW, 1, 50, { up: 20 });
-          if (angry && Math.floor(e.t / 0.35) !== Math.floor((e.t + dt) / 0.35)) shoot('note', e.x, e.y - 14, rand(0, TAU), 100);
+          if (angry && Math.floor(e.t / 0.35) !== Math.floor((e.t + dt) / 0.35)) { const hot = Math.random() < 0.5; shoot(hot ? 'ember' : 'note', e.x, e.y - 14, rand(0, TAU), 100, { hot }); }
           if (e.t <= 0) { e.state = 'dizzy'; e.t = 1.5; }
           break;
         }
@@ -281,11 +320,23 @@ const FOES = {
   },
 };
 
-// Krampus's coal. Every other lump burns and cannot be batted, and the one flying straight at the
+// A boss's volley. Every other shot burns and cannot be batted, and the one flying straight at the
 // player always does. Standing still and swinging gets you hit. Stepping aside lines up a cold one.
-function coals(x, y, n, gap, speed) {
+function volley(cold, x, y, n, gap, speed) {
   const p = G.player, aim = Math.atan2(p.y - 8 - y, p.x - x), mid = Math.floor(n / 2);
-  for (let i = 0; i < n; i++) shoot((i - mid) % 2 ? 'coal' : 'ember', x, y, aim + (i - mid) * gap, speed, { hot: !((i - mid) % 2) });
+  for (let i = 0; i < n; i++) shoot((i - mid) % 2 ? cold : 'ember', x, y, aim + (i - mid) * gap, speed, { hot: !((i - mid) % 2) });
+}
+
+// Santa's reindeer in a storm: lanes on separate rows, one of them the player's, with gaps between.
+function herds(r, n, wait) {
+  const top = r.y * TILE + 14, gap = 27, rows = Math.floor((r.h * TILE - 20) / gap), x0 = r.x * TILE, x1 = (r.x + r.w) * TILE;
+  const mine = clamp(Math.round((G.player.y - top) / gap), 0, rows), others = [];
+  for (let i = 0; i <= rows; i++) if (i !== mine) others.splice(irand(0, others.length), 0, i);
+  [mine, ...others.slice(0, n - 1)].forEach((row, i) => {
+    const dir = i % 2 ? -1 : 1;
+    G.herds.push({ y: top + row * gap, dir, x: dir > 0 ? x0 - 10 : x1 + 10, x0, x1: dir > 0 ? x1 + 10 : x0 - 10, t: wait + i * 0.1 });
+  });
+  Sfx.bell();
 }
 
 // States in which a boss is winding up or attacking, so it shows its open-mouthed frame.
@@ -293,13 +344,26 @@ const CALM = new Set(['walk', 'dizzy']);
 
 function makeFoe(id, x, y, room, spawn) {
   const def = FOES[id];
-  const hp = Math.round(def.hp * (def.boss ? 1 : 1 + 0.35 * (G.floor - 1)));
+  const hp = Math.round(def.hp * (def.boss || !G.floor ? 1 : 1 + 0.35 * (G.floor - 1)) * (mod('tough') ? 1.6 : 1));
   return {
     id, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0, z: 0, lift: 0, hp, maxHp: hp, r: def.r, h: def.h, mass: def.mass, gold: def.gold,
     speed: def.speed * rand(0.92, 1.08), room, spawn, spawn0: spawn, state: 'walk', t: def.boss ? 1.2 : rand(0.5, 1.4), reps: 1, last: '',
-    ax: 1, ay: 0, face: 1, anim: rand(0, 4), flash: 0, squash: 0, chill: 0, frozen: 0, thaw: 0, orbT: 0, burn: 0, burnT: 0, spikeT: 0, alpha: 1,
+    ax: 1, ay: 0, face: 1, anim: rand(0, 4), flash: 0, squash: 0, chill: 0, frozen: 0, thaw: 0, orbT: 0, burn: 0, burnT: 0, venom: 0, venomT: 0, dose: 0, shield: false, gates: id === 'santa' ? [0.6, 0.25] : [], spikeT: 0, alpha: 1, fire: mod('fire') ? rand(1.8, 4) : 0,
     seed: rand(0, TAU), hidden: false, dead: false,
   };
+}
+
+// The Playing With Fire challenge. A flame grows over a foe's head for half a second, then flies at
+// the player. Crowds take longer between shots, so a full room stays readable.
+const FIRE_TELL = 0.5;
+function fireball(e, dt) {
+  const p = G.player;
+  if (e.dead || e.hidden || e.shield || e.state === 'dizzy') { e.fire = Math.max(e.fire, 1); return; }
+  e.fire -= dt;
+  if (e.fire > 0) { if (e.fire > FIRE_TELL || clearLine(e.x, e.y, p.x, p.y)) return; e.fire = FIRE_TELL + 0.1; return; }
+  shoot('ember', e.x, midY(e), aimAngle(e), 95, { hot: true });
+  Sfx.throwIt();
+  e.fire = rand(2.8, 4.2) + 0.2 * G.enemies.length;
 }
 
 // ---------- steering ----------
@@ -367,18 +431,25 @@ function updateEnemies(dt) {
       if (e.spawn <= 0) { burst(e.x, e.y - 6, SNOW, 12, 80, { up: 20 }); e.squash = 0.14; }
       continue;
     }
-    for (const k of ['flash', 'squash', 'chill', 'frozen', 'thaw', 'burn', 'spikeT']) e[k] = Math.max(0, e[k] - dt);
+    for (const k of ['flash', 'squash', 'chill', 'frozen', 'thaw', 'burn', 'venom', 'spikeT']) e[k] = Math.max(0, e[k] - dt);
     if (e.burn > 0) {
       e.burnT += dt;
       if (Math.random() < 0.25) burst(e.x + rand(-5, 5), midY(e), ['#f08a24', '#ffd84a', '#d8323c'], 1, 20, { up: 30 });
       if (e.burnT > 0.5) { e.burnT = 0; hitEnemy(e, p.dmg * 0.28, 0, 0, 'burn'); if (e.dead) continue; }
+    }
+    if (e.venom > 0) {
+      e.venomT += dt;
+      if (Math.random() < 0.06 * e.dose) burst(e.x + rand(-5, 5), midY(e), ['#8fdc5c', '#3fae4a'], 1, 14, { up: 18 });
+      if (e.venomT > 0.5) { e.venomT = 0; hitEnemy(e, p.dmg * 0.1 * e.dose, 0, 0, 'venom'); if (e.dead) continue; }
     }
     e.kx *= 0.84; e.ky *= 0.84;
     if (Math.abs(e.kx) + Math.abs(e.ky) > 2) moveBody(e, e.kx * dt, e.ky * dt, e.def.boss ? 8 : 4);
     if (e.frozen > 0) continue;
     const slow = e.chill > 0 ? (e.def.boss ? 0.8 : 0.55) : 1;
     const bx = e.x, by = e.y;
-    e.def.ai(e, dt * slow);
+    const quick = dt * slow * (mod('rush') ? 1.3 : 1);
+    e.def.ai(e, quick);
+    if (mod('fire')) fireball(e, quick);
     e.stepping = hyp(e.x - bx, e.y - by) > 0.1;
     e.anim += dt * slow * (e.stepping || e.def.fly ? 1 : 0);
     if (Math.abs(p.x - e.x) > 3) e.face = p.x < e.x ? -1 : 1;
@@ -388,7 +459,7 @@ function updateEnemies(dt) {
       const dx = e.x - o.x, dy = e.y - o.y, d = hyp(dx, dy), min = e.r + o.r - 2;
       if (d < min && d > 0.01) moveBody(e, ((dx / d) * (min - d) * 0.3) / e.mass, ((dy / d) * (min - d) * 0.3) / e.mass, 4);
     }
-    if (!e.hidden && e.z < 12 && hyp(p.x - e.x, (p.y - 8 - midY(e)) * 0.9) < e.r + 3) {
+    if (!e.hidden && !e.def.harmless && e.z < 12 && hyp(p.x - e.x, (p.y - 8 - midY(e)) * 0.9) < e.r + 3) {
       hurtPlayer(e.state === 'charge' || e.state === 'spin' ? (e.def.boss ? 2 : 1) : 1, e.x, midY(e));
     }
   }

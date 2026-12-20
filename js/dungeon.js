@@ -56,7 +56,11 @@ function generateFloor(floor, rng) {
   };
   const link = (a, b) => { edges.push([a, b]); a.links.push(b); b.links.push(a); };
 
-  if (boss) {
+  if (floor === 0) {
+    // The tutorial: four rooms in a row.
+    const row = [0, 1, 2, 3].map((x) => addRoom(x, 1, 'lesson'));
+    row.forEach((r, i) => { r.kind = i ? 'lesson' : 'start'; if (i) link(row[i - 1], r); });
+  } else if (boss) {
     const a = addRoom(0, 1, 'small'), b = addRoom(1, 1, 'small'), c = addRoom(2, 1, 'boss');
     a.kind = 'start'; b.kind = 'shop'; c.kind = 'boss';
     link(a, b); link(b, c);

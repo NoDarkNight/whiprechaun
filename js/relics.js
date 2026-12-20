@@ -14,18 +14,23 @@ const RELICS = {
   snowpom: { name: 'Snow Pom', desc: 'Cracks drop a snowball you can bat. Direct hits do 25% less damage.', merged: 'Cracks drop two snowballs you can bat. Direct hits do 25% less damage.' },
   splitter: { name: 'Splitter', desc: 'Anything you bat splits in two.', merged: 'Anything you bat splits in three.' },
   powder: { name: 'Powder Keg', desc: 'Shots you bat explode when they hit.', merged: 'Shots you bat make a huge blast that bats other shots too.' },
-  ember: { name: 'Ember Wool', desc: 'The pom-pom sets foes alight.', merged: 'The pom-pom sets foes alight, and burning foes explode when they die.' },
-  frost: { name: 'Frost Wool', desc: 'The pom-pom slows foes.', merged: 'The pom-pom slows foes, then freezes them. Frozen foes shatter into shards.' },
+  ember: { wool: true, name: 'Ember Wool', desc: 'The pom-pom sets foes alight.', merged: 'The pom-pom sets foes alight, and burning foes explode when they die.' },
+  storm: { wool: true, name: 'Storm Wool', desc: 'The pom-pom throws a spark at another foe nearby, or back at the same one.', merged: 'The pom-pom throws a spark that leaps through up to four foes.' },
+  venom: { wool: true, name: 'Venom Wool', desc: 'The pom-pom poisons foes. Each hit makes the dose stronger, up to five.', merged: 'The pom-pom poisons foes, up to five doses. When one dies, its poison jumps to those nearby.' },
+  frost: { wool: true, name: 'Frost Wool', desc: 'The pom-pom slows foes.', merged: 'The pom-pom slows foes, then freezes them. Frozen foes shatter into shards.' },
 };
 
 // One per run, from Krampus.
 const CAPS = {
-  gambit: { name: 'Opening Gambit', desc: 'The first crack on an unhurt foe does five times the damage.' },
+  gambit: { name: 'Opening Gambit', desc: 'The first crack on an unhurt foe does two and a half times the damage.' },
   loose: { name: 'Loose Thread', desc: 'A spare pom-pom tears free and circles you. It swings wider while you spin.' },
   ricochet: { name: 'Ricochet', desc: 'Shots you bat leap from foe to foe until they miss.' },
 };
 
 const byName = (table) => Object.keys(table).sort((a, b) => table[a].name.localeCompare(table[b].name));
+
+// Only one wool can be worn at a time. Returns the one that taking this relic would replace.
+const replacedBy = (id, player) => RELICS[id].wool && Object.keys(player.relics).find((o) => o !== id && RELICS[o].wool);
 
 // Draws n different relics the player can still use. Offers never favour the player's build,
 // except that now and then one becomes a second copy of something they carry.

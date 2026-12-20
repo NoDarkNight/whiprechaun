@@ -4,7 +4,7 @@
 function tickEffects(dt) {
   for (const q of G.parts) { q.life -= dt; q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.95; q.vy *= 0.95; }
   G.parts = G.parts.filter((q) => q.life > 0);
-  for (const k of ['floats', 'rings']) {
+  for (const k of ['floats', 'rings', 'zaps']) {
     for (const f of G[k]) f.t += dt;
     G[k] = G[k].filter((f) => f.t < f.life);
   }
@@ -57,29 +57,31 @@ function step(dt) {
     if (G.fade >= 1) { const fn = G.fadeTo; G.fadeTo = null; G.fade = 1; fn(); }
   } else if (G.fade > 0) G.fade = Math.max(0, G.fade - dt * 2.4);
 
-  const go = Input.hit('Enter', 'Mouse0', 'Space');
-  if (G.paused || G.record) {
+  if (G.paused) {
     const d = (Input.hit('ArrowDown', 'KeyS') ? 1 : 0) - (Input.hit('ArrowUp', 'KeyW') ? 1 : 0);
     if (d) { G.pick += d; Input.aimMode = 'keys'; }
   }
   if (G.state === 'title') {
-    if (G.record) { if (go || Input.hit('Escape', 'KeyC')) G.record = false; return; }
-    if (Input.hit('KeyC')) { G.record = true; G.pick = 0; return; }
     Demo.step(dt);
     Music.play('title');
-    if (go) fadeTo(() => newRun());
+    Menu.step();
   } else if (G.state === 'win') {
     G.deadT += dt;
-    if (go && G.deadT > 1.2) fadeTo(() => newRun());
+    if (G.deadT > 1.2) Menu.step();
   } else if (G.state === 'dead') {
     G.deadT += dt;
     if (G.slow > 0) { G.slow -= dt; dt *= 0.3; }
     tickEffects(dt);
     updateEnemies(dt); updateShots(dt); updateCamera();
-    if ((go || Input.hit('KeyR')) && G.deadT > 1.2) fadeTo(() => newRun());
+    if (G.deadT > 1.2) { if (Input.hit('KeyR')) fadeTo(() => newRun()); Menu.step(); }
   } else {
     if (Input.hit('Escape', 'KeyP')) { G.paused = !G.paused; G.pick = 0; }
-    if (G.paused) { if (Input.hit('KeyR')) fadeTo(() => newRun()); return; }
+    if (G.paused) {
+      // Leaving a run ends it properly, so its coins are kept.
+      if (Input.hit('KeyR')) fadeTo(() => { finishRun(false); leaveTutorial(); newRun(); });
+      if (Input.hit('KeyQ')) Menu.toTitle();
+      return;
+    }
     if (G.slow > 0) { G.slow -= dt; dt *= 0.35; }
     updatePlay(dt);
     tickEffects(dt);

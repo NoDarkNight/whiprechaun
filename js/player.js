@@ -7,7 +7,7 @@ class Player {
       x: 0, y: 0, vx: 0, vy: 0, kx: 0, ky: 0, face: 1, aim: 0, walk: 0, moving: false, room: null,
       hp: 6, maxHp: 6, inv: 0, gold: 0, goldTotal: 0, relics: {}, cap: null,
       dmg: 10, whipSpeed: 1, speed: 92, dashCd: 0.75, magnet: 30,
-      dashT: 0, dashWait: 0, dashA: 0, ghosts: [],
+      dashT: 0, dashWait: 0, dashes: 1, maxDash: 1, dashA: 0, ghosts: [],
       buffer: 0, rest: 0, streak: 0, crackHit: [], mark: null,
       release: false, banked: 0, spinHits: 0, useful: false, brushed: new Map(), rush: 0, orbit: { a: 0, r: 20, x: 0, y: 0 },
     });
@@ -17,14 +17,19 @@ class Player {
   has(id) { return !!this.relics[id]; }
   rank(id) { return this.relics[id] || 0; } // 0 none, 1 plain, 2 merged
   take(id) {
-    const r = RELICS[id], merged = this.rank(id) > 0;
+    const r = RELICS[id], merged = this.rank(id) > 0, old = replacedBy(id, this);
+    if (old) delete this.relics[old];
     this.relics[id] = merged ? 2 : 1;
+    this.count(id);
+    learn('relic');
     if (!merged && r.apply) r.apply(this);
     Found.add(merged ? 'merged' : 'seen', id);
-    G.toast = { icon: id, name: merged ? r.name + ' merged!' : r.name, desc: merged ? r.merged : r.desc, t: 0, life: merged ? 5.5 : 4 };
+    G.toast = { icon: id, name: merged ? r.name + ' merged!' : r.name, desc: (merged ? r.merged : r.desc) + (old ? ` It replaces your ${RELICS[old].name}.` : ''), t: 0, life: merged || old ? 5.5 : 4 };
     Sfx.relic();
   }
+  count(id) { const t = Save.data.stats.taken; if (!G.tutorial) t[id] = (t[id] || 0) + 1; }
   takeCap(id) {
+    this.count(id);
     const isNew = !Found.has('caps', id);
     this.cap = id;
     Found.add('caps', id);
@@ -47,6 +52,8 @@ class Player {
   update(dt) {
     const mv = Input.move(), hat = this.hat;
     for (const k of ['inv', 'dashWait', 'rest', 'buffer']) this[k] = Math.max(0, this[k] - dt);
+    // Dashes come back one at a time.
+    if (this.dashes < this.maxDash && this.dashWait <= 0 && ++this.dashes < this.maxDash) this.dashWait = this.dashCd;
     this.updateAim(mv, dt);
     this.updateMove(mv, dt);
 
@@ -74,10 +81,10 @@ class Player {
   }
 
   updateMove(mv, dt) {
-    if (Input.hit('Space', 'ShiftLeft', 'ShiftRight', 'Mouse2') && this.dashWait <= 0) {
+    if (Input.hit('Space', 'ShiftLeft', 'ShiftRight', 'Mouse2') && this.dashes > 0 && this.dashT <= 0) {
       this.dashA = mv.any ? Math.atan2(mv.y, mv.x) : this.aim;
       this.dashT = 0.17;
-      this.dashWait = this.dashCd;
+      if (this.dashes-- === this.maxDash) this.dashWait = this.dashCd;
       Sfx.dash();
       burst(this.x, this.y, ['#fdf6ec', '#8fdc5c'], 8, 60, { up: 10 });
     }
@@ -181,24 +188,27 @@ class Player {
   batNear(x, y, r, ang) {
     for (const q of G.shots) {
       if (q.friendly || q.fresh > 0 || hyp(q.x - x, q.y - y) > r + q.r + 5) continue;
-      if (q.hot) {
-        // Too hot to bat: the wool only sizzles.
-        if (!(q.hiss > G.time)) { burst(q.x, q.y, ['#fdf6ec', '#8a8ea8'], 5, 40, { up: 25, life: 0.4 }); Sfx.thud(); }
-        q.hiss = G.time + 0.25;
-        continue;
-      }
+      if (q.hot) { this.sizzle(q, q.x, q.y); continue; }
       batShot(q, ang);
       this.deflected(x, y, '#ffd84a');
     }
     for (const b of G.bombs) {
       if (b.friendly || hyp(b.x - x, b.y - b.z - 4 - y) > r + 9) continue;
+      if (b.hot) { this.sizzle(b, b.x, b.y - b.z - 4); continue; }
       batBomb(b, ang);
       this.deflected(x, y, '#e078b8');
     }
   }
 
+  // Too hot to bat: the wool only sizzles.
+  sizzle(q, x, y) {
+    if (!(q.hiss > G.time)) { burst(x, y, ['#fdf6ec', '#8a8ea8'], 5, 40, { up: 25, life: 0.4 }); Sfx.thud(); }
+    q.hiss = G.time + 0.25;
+  }
+
   deflected(x, y, color) {
     this.useful = true;
+    learn('bat');
     Sfx.deflect();
     hitStop(0.035);
     burst(x, y, ['#ffffff', color], 9, 115);
@@ -233,7 +243,7 @@ class Player {
     if (kind === 'crack') {
       if (this.has('steady')) mul *= 1 + 0.12 * Math.min(this.streak, 10);
       if (this.rank('yarn') === 2) kb *= 2.6;
-      if (this.cap === 'gambit' && fresh) { mul *= 5; floatText(e.x, midY(e) - e.h, 'x5', '#ff7a66', { big: true, life: 0.8 }); }
+      if (this.cap === 'gambit' && fresh) { mul *= 2.5; floatText(e.x, midY(e) - e.h, 'x2.5', '#ff7a66', { big: true, life: 0.8 }); }
     }
     // If the cloth brushed this foe first, the pom-pom only adds the difference.
     if (kind === 'cloth') this.brushed.set(e, { mul, fresh });
@@ -243,6 +253,8 @@ class Player {
     if (kind === 'crack') {
       this.crackHit.push(e);
       G.cracks++;
+      learn('crack');
+      if (this.release && hat.power >= 0.95) learn('big');
       hitStop(0.045 + 0.04 * hat.power);
       addShake(2.5 + 3 * hat.power);
     } else if (kind === 'pom') hitStop(0.02);
@@ -254,12 +266,36 @@ class Player {
   }
 
   status(e) {
+    if (this.has('storm')) this.spark(e);
     if (e.dead) return;
+    if (this.has('venom')) { e.dose = e.venom > 0 ? Math.min(5, e.dose + 1) : 1; e.venom = 4; }
     if (this.has('ember')) e.burn = 3;
     if (this.has('frost')) {
       if (this.rank('frost') === 2 && e.chill > 0 && e.thaw <= 0 && !e.def.boss) { e.frozen = 1.3; e.thaw = 4.5; Sfx.bell(); }
       e.chill = 2.4;
     }
+  }
+
+  // Storm Wool: a spark leaps from foe to foe. With nobody else near, it strikes the first one again.
+  spark(e) {
+    const hit = new Set([e]);
+    let from = e;
+    for (let n = this.rank('storm') === 2 ? 4 : 1; n > 0; n--) {
+      let next = null, best = 85;
+      for (const o of this.foesUp()) {
+        const d = hyp(o.x - from.x, midY(o) - midY(from));
+        if (!hit.has(o) && o.z < 14 && d < best) { best = d; next = o; }
+      }
+      if (!next) break;
+      hit.add(next);
+      G.zaps.push({ x0: from.x, y0: midY(from), x1: next.x, y1: midY(next), t: 0, life: 0.14 });
+      hitEnemy(next, this.dmg * 0.5, Math.atan2(next.y - from.y, next.x - from.x), 30, 'zap');
+      from = next;
+    }
+    Sfx.zap();
+    if (hit.size > 1 || e.dead) return;
+    G.zaps.push({ x0: e.x, y0: midY(e) - 34, x1: e.x, y1: midY(e), t: 0, life: 0.14 });
+    hitEnemy(e, this.dmg * 0.3, 0, 0, 'zap');
   }
 
   crack(hat) {
@@ -312,12 +348,13 @@ class Player {
     this.batNear(o.x, o.y, 4, o.a);
   }
 
-  // The hat's colours follow the relics you carry.
+  // The pom-pom shows the look you chose, unless a wool colours it.
   look() {
-    let pom = ['#fdf6ec', '#a9b8da'], smear = '#fdf6ec';
-    if (this.has('heavy')) pom = ['#c9d3e8', '#8a8ea8'];
+    let pom = LOOK.pom, smear = LOOK.pom[0];
     if (this.has('frost')) { pom = ['#dff6ff', '#6fd3f2']; smear = '#6fd3f2'; }
-    if (this.has('ember')) { pom = ['#ffd84a', this.has('frost') ? '#6fd3f2' : '#f08a24']; smear = '#f08a24'; }
+    if (this.has('ember')) { pom = ['#ffd84a', '#f08a24']; smear = '#f08a24'; }
+    if (this.has('storm')) { pom = ['#fff3b0', '#8a7cf0']; smear = '#ffd84a'; }
+    if (this.has('venom')) { pom = ['#c8f08a', '#3fae4a']; smear = '#8fdc5c'; }
     return { pom, smear };
   }
 }

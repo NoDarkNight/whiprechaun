@@ -185,12 +185,11 @@ class Hat {
     }
     g.fillStyle = OUTLINE;
     for (const [x, y, r] of pts) disc(g, x, y, r + 1);
-    g.fillStyle = PAL.r;
-    for (const [x, y, r] of pts) disc(g, x, y, r);
-    g.fillStyle = PAL.R;
-    for (const [x, y, r] of pts) disc(g, x - 0.5, y - 0.6, Math.max(0.5, r - 0.8));
-    g.fillStyle = PAL.u;
-    for (const [x, y, r, s] of pts) if (s < 0.75) g.fillRect(Math.round(x - r * 0.45), Math.round(y - r * 0.55), 1, 1);
+    // The worn look decides the colours, in bands along the hat.
+    const { c: sets, bands = 1 } = LOOK.hat, shade = (s) => sets[Math.floor(s * bands) % sets.length];
+    for (const [x, y, r, s] of pts) { g.fillStyle = shade(s)[1]; disc(g, x, y, r); }
+    for (const [x, y, r, s] of pts) { g.fillStyle = shade(s)[0]; disc(g, x - 0.5, y - 0.6, Math.max(0.5, r - 0.8)); }
+    for (const [x, y, r, s] of pts) if (s < 0.75) { g.fillStyle = shade(s)[2]; g.fillRect(Math.round(x - r * 0.45), Math.round(y - r * 0.55), 1, 1); }
     drawPom(g, this.tip.x, this.tip.y, this.radius(), look.pom, this.wob);
   }
 }

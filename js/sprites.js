@@ -59,7 +59,7 @@ function bake(rows, opt = {}) {
     for (let x = -pad; x < w + pad; x++) {
       const ch = at(x, y);
       if (ch) {
-        let c = hexRgb(PAL[ch] || '#ff00ff');
+        let c = hexRgb((opt.pal && opt.pal[ch]) || PAL[ch] || '#ff00ff');
         if (!opt.flat && ch !== 'k') {
           if (!at(x + 1, y) || !at(x, y + 1)) c = mix(c, dark, 0.28);
           else if (!at(x - 1, y) || !at(x, y - 1)) c = mix(c, lite, 0.16);
@@ -118,7 +118,9 @@ function pixLine(g, x0, y0, x1, y1, size = 1) {
 const SPR = {};
 
 // ---------- the leprechaun ----------
-{
+// Redrawn whenever his looks change; pal swaps the colours of his cap, suit and beard.
+function bakeHero(pal) {
+  const bake1 = (rows) => bake(rows, { pal });
   const body = [
     '....RRRR....',
     '...RRRRRr...',
@@ -143,13 +145,13 @@ const SPR = {};
     left: ['..ggg..ggg..', '..kYk...WR..', '........kYk.'],
     right: ['..ggg..ggg..', '..WR...kYk..', '..kYk.......'],
   };
-  SPR.hero = bake([...body, ...legs.stand]);
-  SPR.heroBlink = bake([...blink, ...legs.stand]);
-  SPR.heroL = bake([...body, ...legs.left]);
-  SPR.heroR = bake([...body, ...legs.right]);
-  SPR.heroDash = bake([...body.slice(0, 14), '..gGGYYGGGg.', '.kYkWg..gWkY', '............']);
-  SPR.heroBrim = bake(body.slice(3, 5));
-  SPR.heroDown = bake([
+  SPR.hero = bake1([...body, ...legs.stand]);
+  SPR.heroBlink = bake1([...blink, ...legs.stand]);
+  SPR.heroL = bake1([...body, ...legs.left]);
+  SPR.heroR = bake1([...body, ...legs.right]);
+  SPR.heroDash = bake1([...body.slice(0, 14), '..gGGYYGGGg.', '.kYkWg..gWkY', '............']);
+  SPR.heroBrim = bake1(body.slice(3, 5));
+  SPR.heroDown = bake1([
     '..............RR..',
     '.............RRRR.',
     'kY....GGGOOO.WWRRr',
@@ -158,6 +160,8 @@ const SPR = {};
     'kYkRggGGGOOOSSWWr.',
   ]);
 }
+
+bakeHero({});
 
 // ---------- foes ----------
 {
@@ -196,6 +200,7 @@ const SPR = {};
     '..WWWWWWWWW..',
   ];
   SPR.snowman = bake(snow);
+  SPR.dummy = bake(snow.map((r) => r.replace(/W/g, 'n').replace(/O/g, 'b').replace(/k/g, 'B').replace(/R/g, 'r')));
   const thr = snow.slice();
   thr[7] = '...WkkkkkW...';
   thr[9] = 'b.WWWWRRWWW.b';
@@ -446,6 +451,7 @@ SPR.ember = bake(['...Y...', '.O.YO..', '.OYYOR.', 'OYWWYOR', 'OYWWWYR', 'ROYYYO
 SPR.ember2 = bake(['..Y....', '..OY.O.', '.ROYYO.', 'ROYWWYO', 'RYWWWYO', 'ROYYYOR', '.ROORR.'], { line: '#9c1f3a' });
 SPR.note = bake(['.YYY.', 'YYWYY', 'YWWWY', 'YYWYY', '.YYY.'], { line: '#9c1f3a' });
 SPR.bomb = bake(['...XX...', '..XYYX..', '..pppp..', '.pPPppp.', 'ppPppppp', 'YYYYYYYY', 'pppppppm', '.pppppm.', '..pmmm..']);
+SPR.bombHot = bake(['...YY...', '..OYYO..', '..RRRR..', '.RuRRRR.', 'RuRRRRRR', 'OYOYOYOY', 'RRRRRRRr', '.RRRRrr.', '..rrrr..'], { line: '#5a1020' });
 SPR.bombLive = bake(['...XX...', '..XYYX..', '..WWWW..', '.WWWWWW.', 'WWWWWWWW', 'RRRRRRRR', 'WWWWWWWW', '.WWWWWW.', '..WWWW..']);
 
 SPR.bigSnow = bake(['..WWW..', '.WWWWW.', 'WWWWWWw', 'WWqWWWw', 'WWWWwww', '.Wwwww.', '..www..'], { line: '#4a5c94' });
@@ -460,6 +466,7 @@ const ICONS = {
   finish: ['....Y.....', '.Y..Y..Y..', '..YYOYY...', '..YOWOY...', 'YYOWWWOYY.', '..YOWOY...', '..YYOYY...', '.Y..Y..Y..', '....Y.....'],
   splitter: ['......CCC.', '......WCC.', '.....C.CC.', 'WW..C.....', 'WWCC......', 'WW..C.....', '.....C.CC.', '......WCC.', '......CCC.'],
   powder: ['......Y...', '.....O.Y..', '....x.....', '..BBBBBB..', '.XXXXXXXX.', '.BBRRRBbb.', '.BBRRRBbb.', '.XXXXXXXX.', '.BBBBBBbb.', '..bbbbbb..'],
+  venom: ['....GG....', '....GG....', '...GllG...', '...GlGG...', '..GlGGGG..', '.GllGGGGg.', '.GlkGGkGg.', '.GGkGGkGg.', '.GGGGGGgg.', '..gGGGgg..', '...gggg...'],
   gambit: ['RRRRRRRRR.', 'RWWWWWWWR.', 'RWWRWRWWR.', 'RWRRRRRWR.', 'RWRRRRRWR.', 'RWWRRRWWR.', 'RWWWRWWWR.', 'RWWWWWWWR.', 'RRRRRRRRR.'],
   ricochet: ['WW......CC', 'WW.....CC.', '..C...C...', '..C...C...', '...C.C....', '...C.C....', '....C.....', 'xxxxxxxxxx', 'XXXXXXXXXX'],
   yarn: ['...RRRR....', '..RuRRrR...', '.RuRrRRRr..', '.RRrRRrRr..', '.RrRRrRRr..', '.RRRrRRrr..', '..RrRRrr...', '...rrrr.RR.', '.........RR', '......RRRR.'],
@@ -482,8 +489,9 @@ const ICONS = {
   buckle: ['YYYYYYYYYYY', 'YWWYYYYYYYy', 'YY.......Yy', 'YY..YYY..Yy', 'YY.......Yy', 'YY..YYY..Yy', 'YY.......Yy', 'YYYYYYYYYYy', '.yyyyyyyyyy'],
 };
 SPR.icon = {};
-Object.assign(ICONS, { heavy: ICONS.bauble, snowpom: ICONS.snowball, loose: ICONS.twin });
+Object.assign(ICONS, { heavy: ICONS.bauble, snowpom: ICONS.snowball, loose: ICONS.twin, storm: ICONS.static });
 for (const k in ICONS) SPR.icon[k] = bake(ICONS[k]);
+SPR.icon.present = SPR.presents[0];
 
 // ---------- light masks: soft circles turned into ordered dither, so light stays pixelated ----------
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
