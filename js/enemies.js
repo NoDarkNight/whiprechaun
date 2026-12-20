@@ -161,7 +161,7 @@ const FOES = {
             G.rings.push({ x: e.x, y: e.y, r: 8, to: 34, t: 0, life: 0.25, c: '#f08a24' });
             burst(e.x, e.y, ['#8a8ea8', '#4a4a64'], 24, 160, { up: 20 });
             if (distTo(e) < 32) hurtPlayer(2, e.x, e.y);
-            volley('coal', e.x, e.y - 10, angry ? 14 : 10, TAU / (angry ? 14 : 10), 95);
+            volley(e, 'coal', e.x, e.y - 10, angry ? 14 : 10, TAU / (angry ? 14 : 10), 95);
             if (--e.reps > 0) { e.state = 'tellLeap'; e.t = 0.35; } else rest(e, 1 * k);
           }
           break;
@@ -180,7 +180,7 @@ const FOES = {
           break;
         case 'tellCoal':
           if (e.t <= 0) {
-            volley('coal', e.x, e.y - 18, angry ? 7 : 5, 0.2, 135);
+            volley(e, 'coal', e.x, e.y - 18, angry ? 7 : 5, 0.2, 135);
             Sfx.throwIt();
             if (--e.reps > 0) e.t = 0.42; else rest(e, 0.9 * k);
           }
@@ -255,7 +255,7 @@ const FOES = {
         case 'ho':
           if (e.t <= 0) {
             const n = angry ? 16 : 12;
-            volley('note', e.x, e.y - 16, n, TAU / n, 92 + e.reps * 8);
+            volley(e, 'note', e.x, e.y - 16, n, TAU / n, 92 + e.reps * 8);
             floatText(e.x, e.y - 44, 'HO!', '#ff7a66', { big: true, life: 0.8 });
             Sfx.ho(); addShake(3); e.squash = 0.2;
             if (--e.reps > 0) e.t = 0.5; else rest(e, 1 * k);
@@ -320,11 +320,11 @@ const FOES = {
   },
 };
 
-// A boss's volley. Every other shot burns and cannot be batted, and the one flying straight at the
-// player always does. Standing still and swinging gets you hit. Stepping aside lines up a cold one.
-function volley(cold, x, y, n, gap, speed) {
-  const p = G.player, aim = Math.atan2(p.y - 8 - y, p.x - x), mid = Math.floor(n / 2);
-  for (let i = 0; i < n; i++) shoot((i - mid) % 2 ? cold : 'ember', x, y, aim + (i - mid) * gap, speed, { hot: !((i - mid) % 2) });
+// A boss's volley. Every other shot burns and cannot be batted, and each volley swaps which ones,
+// so a direction that was safe to bat last time burns the next. Standing still gets you hit.
+function volley(e, cold, x, y, n, gap, speed) {
+  const p = G.player, aim = Math.atan2(p.y - 8 - y, p.x - x), mid = Math.floor(n / 2), swap = (e.volleys = (e.volleys || 0) + 1) % 2;
+  for (let i = 0; i < n; i++) { const hot = !((i - mid + swap) % 2); shoot(hot ? 'ember' : cold, x, y, aim + (i - mid) * gap, speed, { hot }); }
 }
 
 // Santa's reindeer in a storm: lanes on separate rows, one of them the player's, with gaps between.

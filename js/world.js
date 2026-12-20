@@ -157,6 +157,9 @@ function hurtPlayer(dmg, x, y) {
   burst(p.x, p.y - 8, ['#3fae4a', '#8fdc5c', '#d8323c'], 12, 120, { g: 200, up: 40 });
   if (p.hp <= 0) {
     G.state = 'dead'; G.deadT = 0; G.pick = 0; G.slow = 1.2;
+    // The fight ends with him: everything in the air puffs away, and foes stand still from here on.
+    for (const q of [...G.shots, ...G.bombs, ...G.herds]) burst(q.x, q.y - (q.z || 0), SNOW, 4, 50, { up: 15 });
+    G.shots.length = 0; G.bombs.length = 0; G.herds.length = 0; G.blasts.length = 0;
     p.hat.mode = 'idle'; p.hat.charge = 0;
     Music.play(null);
     finishRun(false);

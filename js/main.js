@@ -72,7 +72,7 @@ function step(dt) {
     G.deadT += dt;
     if (G.slow > 0) { G.slow -= dt; dt *= 0.3; }
     tickEffects(dt);
-    updateEnemies(dt); updateShots(dt); updateCamera();
+    updateCamera();
     if (G.deadT > 1.2) { if (Input.hit('KeyR')) fadeTo(() => newRun()); Menu.step(); }
   } else {
     if (Input.hit('Escape', 'KeyP')) { G.paused = !G.paused; G.pick = 0; }

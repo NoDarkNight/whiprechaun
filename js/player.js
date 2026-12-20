@@ -177,7 +177,7 @@ class Player {
       if (!lash) for (let i = HAT_N >> 1; i < HAT_N; i += 2) { const n = hat.nodes[i]; this.batNear(n.x, n.y, 2.5, Math.atan2(n.y - a.y, n.x - a.x)); }
     }
     for (const k of G.picks) if (k.kind === 'coin' && hyp(k.x - x, k.y - k.z - y) < r + 9) k.grab = true;
-    for (const c of G.map.props) if (c.kind === 'crate' && hyp(c.x - x, c.y - 5 - y) < r + 8) { this.useful = true; breakCrate(c); }
+    for (const c of G.map.props) if (c.kind === 'crate' && hyp(c.x - x, c.y - 5 - y) < r + 8) breakCrate(c);
 
     if (lash && hat.t / hat.dur < 0.3) return;
     const brushes = (px, py, pr) => {
@@ -186,7 +186,7 @@ class Player {
     };
     // While spinning the whole hat sweeps round, so the cloth hits as well as the pom-pom.
     for (const e of G.enemies) if (!e.dead && (!lash || !hat.hits.has(e)) && brushes(e.x, midY(e), e.r)) this.whip(e, lash ? 'cloth' : 'spinCloth');
-    for (const c of G.map.props) if (c.kind === 'crate' && brushes(c.x, c.y - 5, 5)) { this.useful = true; breakCrate(c); }
+    for (const c of G.map.props) if (c.kind === 'crate' && brushes(c.x, c.y - 5, 5)) breakCrate(c);
   }
 
   // Bats every shot and bomb a pom-pom touches.
@@ -212,7 +212,6 @@ class Player {
   }
 
   deflected(x, y, color) {
-    this.useful = true;
     learn('bat');
     Sfx.deflect();
     hitStop(0.035);
@@ -235,7 +234,7 @@ class Player {
       if (now && (now.pom || cloth)) return;
       const v = hat.vigor;
       let mul = 1.1 * (0.1 + 0.9 * v);
-      if (cloth) mul *= (0.45 + 0.75 * near) * (this.has('yarn') ? 0.5 : 1);
+      if (cloth) mul *= 0.45 + 0.75 * near;
       if (now) {
         now.pom = true;
         if (mul - now.mul > 0.02) this.spinHit(e, mul - now.mul, out);
@@ -243,9 +242,8 @@ class Player {
       }
       hat.hits.set(e, { a: hat.spinA, mul, pom: !cloth });
       this.spinHits++;
-      // Hits tire a spin. With Second Wind they do not, and merged, every hit speeds it up.
-      if (this.has('wind')) hat.vigor = this.rank('wind') === 2 ? v + 0.1 : v;
-      else hat.vigor = Math.max(0, v - 0.11);
+      // Hits tire a spin, unless Second Wind is merged: then every hit speeds it up instead.
+      hat.vigor = this.rank('wind') === 2 ? v + 0.1 : Math.max(0, v - 0.11);
       this.spinHit(e, mul, out, !cloth);
       return;
     }
@@ -258,9 +256,9 @@ class Player {
     if (this.rank('lockon') === 1) mul *= 0.75;
     if (this.has('snowpom')) mul *= 0.75;
     if (this.has('heavy') && !this.release) mul *= 0.7;
-    if (this.has('yarn') && kind === 'cloth') mul *= 0.5;
     if (kind === 'crack') {
-      if (this.has('steady')) mul *= 1 + 0.12 * Math.min(this.streak, 10);
+      if (this.has('steady')) mul *= 1.2 ** Math.min(this.streak, 10); // about 6x at ten in a row
+      if (this.has('yarn')) mul *= 1.25;
       if (this.rank('yarn') === 2) kb *= 2.6;
       if (this.cap === 'gambit' && fresh) { mul *= 2.5; floatText(e.x, midY(e) - e.h, 'x2.5', '#ff7a66', { big: true, life: 0.8 }); }
     }
@@ -340,8 +338,9 @@ class Player {
     this.rest = 0.05 / this.whipSpeed;
     this.mark = null;
     this.hat.stretch = 1;
-    // Only a clear miss breaks the streak. A weaker hit, a near miss, a batted shot, a broken box,
-    // a lash that leads into a spin, or a swing with nobody to hit all leave it alone.
+    // Steady Hand is about cracking foes directly. A crack adds to the streak. A weaker hit on a foe,
+    // a near miss, a lash that leads into a spin, or a swing with nobody to hit leave it alone.
+    // Anything else is a clear miss, even if it batted a shot or broke a box.
     if (this.crackHit.length) this.streak++;
     else if (!this.useful && !this.hat.hits.size && this.foesUp().length && !Input.attackHeld()) this.streak = this.rank('steady') === 2 ? Math.floor(Math.min(this.streak, 10) / 2) : 0;
   }

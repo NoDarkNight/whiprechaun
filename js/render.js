@@ -222,9 +222,11 @@ function drawMarkers(g) {
   for (const h of G.herds) {
     if (h.t <= 0) continue;
     const a = Math.min(h.x0, h.x1), b = Math.max(h.x0, h.x1), off = (G.time * 70 * h.dir) % 16;
+    // Bright edges, so a lane stands out even over Santa's red carpet.
     g.globalAlpha = 0.25 + 0.2 * Math.sin(G.time * 20);
-    rect(g, a, h.y - 9, b - a, 14, '#d8323c');
-    g.globalAlpha = 0.85;
+    rect(g, a, h.y - 9, b - a, 14, '#fdf6ec');
+    g.globalAlpha = 0.9;
+    for (let x = a + ((G.time * 60) % 8); x < b; x += 8) { rect(g, x, h.y - 10, 4, 1, '#ffd84a'); rect(g, x, h.y + 5, 4, 1, '#ffd84a'); }
     for (let x = a + 8 + off; x < b - 4; x += 16) for (let i = 0; i < 4; i++) { rect(g, x + i * h.dir, h.y - 5 + i, 1, 1, '#ffd84a'); rect(g, x + i * h.dir, h.y + 1 - i, 1, 1, '#ffd84a'); }
     g.globalAlpha = 1;
   }
@@ -779,7 +781,7 @@ function drawPause(g) {
   } else {
     drawList(g, list, 38);
   }
-  drawText(g, 'Esc: Resume    R: New run    Q: Main menu    M: Sound ' + (Sfx.muted ? 'off' : 'on'), V.W / 2, V.H - 18, '#fdf6ec', { align: 'center' });
+  drawText(g, 'Esc: Resume    R: New run    Q: Main menu    M: ' + (Sfx.muted ? 'Unmute' : 'Mute'), V.W / 2, V.H - 18, '#fdf6ec', { align: 'center' });
 }
 
 function drawEnd(g, won) {
