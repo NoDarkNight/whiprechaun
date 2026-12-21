@@ -242,8 +242,8 @@ class Player {
       }
       hat.hits.set(e, { a: hat.spinA, mul, pom: !cloth });
       this.spinHits++;
-      // Hits tire a spin, unless Second Wind is merged: then every hit speeds it up instead.
-      hat.vigor = this.rank('wind') === 2 ? v + 0.1 : Math.max(0, v - 0.11);
+      // Hits do not tire a spin (time does). With Second Wind merged, every hit speeds it up.
+      if (this.rank('wind') === 2) hat.vigor = v + 0.1;
       this.spinHit(e, mul, out, !cloth);
       return;
     }

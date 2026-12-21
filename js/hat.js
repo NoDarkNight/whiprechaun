@@ -2,8 +2,8 @@
 // The hat is a rope of nodes from the leprechaun's head to the pom-pom.
 //   idle: a verlet rope that flops over and drags along the floor behind him
 //   lash: the segments unroll from behind him to the aim direction, base first, like a real whip
-//   spin: the rope whirls overhead while the attack is held, building charge. Every hit costs it
-//         vigor, and a spin that has run out sags, slows and barely hurts
+//   spin: the rope whirls overhead while the attack is held, building charge. It loses vigor
+//         over time, hits or not, and a spin that has run out sags, slows and barely hurts
 // Landing the pom-pom near the end of its reach is a "crack", the strongest hit.
 
 const HAT_N = 18;
@@ -112,6 +112,9 @@ class Hat {
       const was = this.charge;
       this.charge = Math.min(1, this.charge + dt / 0.75);
       if (was < 1 && this.charge === 1) cb.charged(this);
+      // A spin slows over time, from full to almost nothing in about five seconds. The faster it goes,
+      // the faster it slows, so Second Wind can push it far past full but not forever.
+      this.vigor = Math.max(0, this.vigor - dt * (0.15 + 0.1 * this.vigor * this.vigor));
       // A spin sped past full keeps its size but turns ever faster. However fast it goes, each step
       // turns it a quarter radian at most, so no foe slips between two looks at the hat.
       const v = this.vigor, sub = clamp(Math.ceil(((12 + 8 * this.charge) * (0.3 + 0.7 * v) * dt) / 0.25), 3, 60), seg = (this.len * (0.6 + 0.25 * this.charge) * (0.6 + 0.4 * Math.min(v, 1))) / HAT_N;

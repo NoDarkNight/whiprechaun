@@ -275,7 +275,7 @@ const FOES = {
             const rows = angry ? 4 : 3, top = r.y * TILE + 16, span = r.h * TILE - 28;
             for (let i = 0; i < rows; i++) {
               const y = i === 0 ? p.y : top + ((i + rand(0.2, 0.8)) / rows) * span, dir = i % 2 ? -1 : 1;
-              G.herds.push({ y, dir, x: dir > 0 ? x0 - 10 : x1 + 10, x0, x1: dir > 0 ? x1 + 10 : x0 - 10, t: 0.95 + i * 0.16 });
+              G.herds.push({ y, dir, x: dir > 0 ? x0 - 10 : x1 + 10, x0: dir > 0 ? x0 - 10 : x1 + 10, x1: dir > 0 ? x1 + 10 : x0 - 10, t: 0.95 + i * 0.16 });
             }
             Sfx.bell();
             if (--e.reps > 0) e.t = 1.5; else rest(e, 1.6 * k);
@@ -334,7 +334,7 @@ function herds(r, n, wait) {
   for (let i = 0; i <= rows; i++) if (i !== mine) others.splice(irand(0, others.length), 0, i);
   [mine, ...others.slice(0, n - 1)].forEach((row, i) => {
     const dir = i % 2 ? -1 : 1;
-    G.herds.push({ y: top + row * gap, dir, x: dir > 0 ? x0 - 10 : x1 + 10, x0, x1: dir > 0 ? x1 + 10 : x0 - 10, t: wait + i * 0.1 });
+    G.herds.push({ y: top + row * gap, dir, x: dir > 0 ? x0 - 10 : x1 + 10, x0: dir > 0 ? x0 - 10 : x1 + 10, x1: dir > 0 ? x1 + 10 : x0 - 10, t: wait + i * 0.1 });
   });
   Sfx.bell();
 }
