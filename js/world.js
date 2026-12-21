@@ -182,7 +182,9 @@ function explode(x, y, r, friendly) {
 }
 
 // ---------- shots and bombs ----------
+// In the Playing With Fire challenge everything foes shoot or lob burns.
 function shoot(kind, x, y, ang, speed, opt = {}) {
+  if (mod('fire') && !opt.neutral) { kind = 'ember'; opt = { ...opt, hot: true }; }
   G.shots.push({
     kind, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r: opt.r || 3, dmg: opt.dmg || 1,
     friendly: false, hot: !!opt.hot, neutral: !!opt.neutral, fresh: opt.neutral ? 0.12 : 0, leaps: 0, life: opt.life || 3.2, hit: new Set(),
@@ -243,7 +245,7 @@ function updateBlasts(dt) {
 }
 
 function lob(x, y, tx, ty, dur, hot = false) {
-  G.bombs.push({ x0: x, y0: y, x1: tx, y1: ty, x, y, z: 0, t: 0, dur, hot, friendly: false });
+  G.bombs.push({ x0: x, y0: y, x1: tx, y1: ty, x, y, z: 0, t: 0, dur, hot: hot || mod('fire'), friendly: false });
 }
 
 const RAINBOW = ['#d8323c', '#f08a24', '#ffd84a', '#3fae4a', '#6fd3f2', '#e078b8'];
@@ -689,7 +691,8 @@ function newRun(seed) {
   const p = G.player = new Player();
   if (mod('stubby')) { p.hat.len *= 0.55; p.dmg *= 2; }
   if (mod('endless')) { p.hat.len *= 1.8; p.dmg *= 0.25; }
-  if (mod('leaf')) p.hp = p.maxHp = 2;
+  if (mod('leaf')) { p.hp = p.maxHp = 2; p.dmg *= 5; }
+  if (mod('rush')) p.speed *= 2; // dashes are a multiple of it, so they go twice as far
   if (mod('fire')) p.dashes = p.maxDash = 3;
   G.kills = 0; G.cracks = 0; G.runTime = 0; G.slow = 0; G.toast = null;
   G.state = 'play';

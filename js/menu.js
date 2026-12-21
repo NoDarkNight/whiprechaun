@@ -107,6 +107,7 @@ const Menu = {
       zones.forEach((z, i) => this.button(g, z, i));
       const s = Save.data.stats;
       drawText(g, s.runs || s.floor ? `Best score ${s.score}   Wins ${s.wins}   Deepest floor ${s.floor}` : 'W/S or the mouse to choose, Enter or click to pick', V.W / 2, V.H - 12, '#fdf6ec', { align: 'center' });
+      drawText(g, 'v' + VERSION, 6, 7, '#8a8ea8');
       this.coins(g);
       return;
     }
@@ -129,8 +130,9 @@ const Menu = {
       drawText(g, `+${Math.round(m.plus * 100)}%`, z.x + z.w - 5, z.y + 3, set ? '#8fdc5c' : '#8a8ea8', { align: 'right' });
     });
     const y = 40 + Object.keys(MODS).length * 14, m = MODS[zones[G.pick].mod];
-    drawText(g, m ? m.desc : 'Harder runs earn more. Pick as many as you dare.', V.W / 2, y, '#c9d3e8', { align: 'center' });
-    drawText(g, `Coins and score x${rewardFor(on).toFixed(2)}`, V.W / 2, y + 14, on.length ? '#8fdc5c' : '#8a8ea8', { align: 'center' });
+    const lines = wrapText(m ? m.desc : 'Harder runs earn more. Pick as many as you dare.', 260);
+    lines.forEach((l, i) => drawText(g, l, V.W / 2, y - 3 + i * 10, '#c9d3e8', { align: 'center' }));
+    drawText(g, `Coins and score x${rewardFor(on).toFixed(2)}`, V.W / 2, y + 19, on.length ? '#8fdc5c' : '#8a8ea8', { align: 'center' });
   },
 
   looks(g, zones) {

@@ -5,6 +5,10 @@
 const CRUMB = ['#c98850', '#9a5b34', '#fdf6ec'];
 const SNOW = ['#fdf6ec', '#c9d3e8', '#8fa0c4'];
 
+// A foe's own movement, as opposed to being shoved. The Sugar Rush challenge doubles it.
+const haste = () => (mod('rush') ? 2 : 1);
+const stride = (e, dx, dy, hw) => moveBody(e, dx * haste(), dy * haste(), hw);
+
 const FOES = {
   // Stands still in the tutorial and cannot be beaten.
   dummy: { cost: 99, hp: 99999, r: 7, h: 15, speed: 0, mass: 1e6, gold: 0, harmless: true, bits: CRUMB, walk: ['dummy'], ai() {} },
@@ -16,7 +20,7 @@ const FOES = {
       const p = G.player, d = distTo(e);
       if (e.state === 'lunge') {
         e.t -= dt;
-        moveBody(e, e.ax * 185 * dt, e.ay * 185 * dt, 4);
+        stride(e, e.ax * 185 * dt, e.ay * 185 * dt, 4);
         if (e.t <= 0) { e.state = 'walk'; e.t = rand(0.7, 1.3); }
       } else if (e.state === 'tell') {
         e.t -= dt;
@@ -39,7 +43,7 @@ const FOES = {
       const a = Math.atan2(p.y - e.y, p.x - e.x) + Math.sin(e.t * 2.3 + e.seed) * 1.1;
       e.vx = lerp(e.vx, Math.cos(a) * e.speed, 0.06);
       e.vy = lerp(e.vy, Math.sin(a) * e.speed, 0.06);
-      moveBody(e, e.vx * dt, e.vy * dt, 3);
+      stride(e, e.vx * dt, e.vy * dt, 3);
     },
   },
 
@@ -85,7 +89,7 @@ const FOES = {
         else if (e.t > 0.2) aimAt(e, p.x, p.y);
       } else if (e.state === 'charge') {
         burst(e.x, e.y, ['#8a8ea8'], 1, 20, { up: 10, life: 0.3 });
-        if (moveBody(e, e.ax * 225 * dt, e.ay * 225 * dt, 5)) { e.state = 'dizzy'; e.t = 1; addShake(3); Sfx.thud(); burst(e.x, midY(e) - 8, ['#ffd84a'], 6, 60); }
+        if (stride(e, e.ax * 225 * dt, e.ay * 225 * dt, 5)) { e.state = 'dizzy'; e.t = 1; addShake(3); Sfx.thud(); burst(e.x, midY(e) - 8, ['#ffd84a'], 6, 60); }
         else if (e.t <= 0) { e.state = 'walk'; e.t = 1.2; }
       } else if (e.state === 'dizzy') {
         if (e.t <= 0) { e.state = 'walk'; e.t = 0.9; }
@@ -135,7 +139,7 @@ const FOES = {
       e.t -= dt;
       if (e.state === 'hop') {
         e.z = Math.max(0, Math.sin((1 - e.t / 0.42) * Math.PI) * 13);
-        moveBody(e, e.ax * e.speed * dt, e.ay * e.speed * dt, 5);
+        stride(e, e.ax * e.speed * dt, e.ay * e.speed * dt, 5);
         if (e.t <= 0) { e.z = 0; e.state = 'walk'; e.t = 0.4; e.squash = 0.14; }
       } else if (e.t <= 0) { seekDir(e, p); e.state = 'hop'; e.t = 0.42; }
     },
@@ -149,7 +153,7 @@ const FOES = {
       e.t -= dt;
       switch (e.state) {
         case 'tellLeap':
-          if (e.t <= 0) { e.state = 'leap'; e.t = e.dur = 0.75; e.sx = e.x; e.sy = e.y; e.tx = p.x; e.ty = p.y; Sfx.dash(); }
+          if (e.t <= 0) { e.state = 'leap'; e.t = e.dur = 0.75 / haste(); e.sx = e.x; e.sy = e.y; e.tx = p.x; e.ty = p.y; Sfx.dash(); }
           break;
         case 'leap': {
           const u = 1 - clamp(e.t / e.dur, 0, 1);
@@ -172,7 +176,7 @@ const FOES = {
           break;
         case 'charge':
           burst(e.x, e.y, ['#8a8ea8', '#4a4a64'], 1, 40, { up: 20 });
-          if (moveBody(e, e.ax * 250 * dt, e.ay * 250 * dt, 8)) {
+          if (stride(e, e.ax * 250 * dt, e.ay * 250 * dt, 8)) {
             addShake(7); Sfx.boom();
             burst(e.x, midY(e) - 14, ['#ffd84a'], 10, 80);
             if (--e.reps > 0) { e.state = 'tellCharge'; e.t = 0.5; } else { e.state = 'dizzy'; e.t = 1.5 * k; }
@@ -288,7 +292,7 @@ const FOES = {
           const a = Math.atan2(p.y - e.y, p.x - e.x), v = angry ? 150 : 118;
           e.vx = lerp(e.vx, Math.cos(a) * v, 0.035); e.vy = lerp(e.vy, Math.sin(a) * v, 0.035);
           const bx = e.x, by = e.y;
-          moveBody(e, e.vx * dt, e.vy * dt, 8);
+          stride(e, e.vx * dt, e.vy * dt, 8);
           if (Math.abs(e.x - bx) < 0.01) e.vx *= -0.8;
           if (Math.abs(e.y - by) < 0.01) e.vy *= -0.8;
           if (Math.random() < 0.4) burst(e.x, e.y, SNOW, 1, 50, { up: 20 });
@@ -348,22 +352,9 @@ function makeFoe(id, x, y, room, spawn) {
   return {
     id, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0, z: 0, lift: 0, hp, maxHp: hp, r: def.r, h: def.h, mass: def.mass, gold: def.gold,
     speed: def.speed * rand(0.92, 1.08), room, spawn, spawn0: spawn, state: 'walk', t: def.boss ? 1.2 : rand(0.5, 1.4), reps: 1, last: '',
-    ax: 1, ay: 0, face: 1, anim: rand(0, 4), flash: 0, squash: 0, chill: 0, frozen: 0, thaw: 0, orbT: 0, burn: 0, burnT: 0, venom: 0, venomT: 0, dose: 0, shield: false, gates: id === 'santa' ? [0.6, 0.25] : [], spikeT: 0, alpha: 1, fire: mod('fire') ? rand(1.8, 4) : 0,
+    ax: 1, ay: 0, face: 1, anim: rand(0, 4), flash: 0, squash: 0, chill: 0, frozen: 0, thaw: 0, orbT: 0, burn: 0, burnT: 0, venom: 0, venomT: 0, dose: 0, shield: false, gates: id === 'santa' ? [0.6, 0.25] : [], spikeT: 0, alpha: 1,
     seed: rand(0, TAU), hidden: false, dead: false,
   };
-}
-
-// The Playing With Fire challenge. A flame grows over a foe's head for half a second, then flies at
-// the player. Crowds take longer between shots, so a full room stays readable.
-const FIRE_TELL = 0.5;
-function fireball(e, dt) {
-  const p = G.player;
-  if (e.dead || e.hidden || e.shield || e.state === 'dizzy') { e.fire = Math.max(e.fire, 1); return; }
-  e.fire -= dt;
-  if (e.fire > 0) { if (e.fire > FIRE_TELL || clearLine(e.x, e.y, p.x, p.y)) return; e.fire = FIRE_TELL + 0.1; return; }
-  shoot('ember', e.x, midY(e), aimAngle(e), 95, { hot: true });
-  Sfx.throwIt();
-  e.fire = rand(2.8, 4.2) + 0.2 * G.enemies.length;
 }
 
 // ---------- steering ----------
@@ -386,16 +377,16 @@ function seekDir(e, p) {
 }
 function seek(e, v, dt) {
   seekDir(e, G.player);
-  if (distTo(e) > 6) moveBody(e, e.ax * v * dt, e.ay * v * dt, e.def.boss ? 8 : 4);
+  if (distTo(e) > 6) stride(e, e.ax * v * dt, e.ay * v * dt, e.def.boss ? 8 : 4);
 }
 function flee(e, v, dt) {
   aimAt(e, G.player.x, G.player.y);
-  if (moveBody(e, -e.ax * v * dt, -e.ay * v * dt, 4)) strafe(e, v, dt);
+  if (stride(e, -e.ax * v * dt, -e.ay * v * dt, 4)) strafe(e, v, dt);
 }
 function strafe(e, v, dt) {
   aimAt(e, G.player.x, G.player.y);
   const s = e.seed > Math.PI ? 1 : -1;
-  if (moveBody(e, -e.ay * s * v * dt, e.ax * s * v * dt, 4)) e.seed = (e.seed + Math.PI) % TAU;
+  if (stride(e, -e.ay * s * v * dt, e.ax * s * v * dt, 4)) e.seed = (e.seed + Math.PI) % TAU;
 }
 // Keeps its distance, stops, winds up, fires.
 function gunner(e, dt, fire) {
@@ -447,9 +438,8 @@ function updateEnemies(dt) {
     if (e.frozen > 0) continue;
     const slow = e.chill > 0 ? (e.def.boss ? 0.8 : 0.55) : 1;
     const bx = e.x, by = e.y;
-    const quick = dt * slow * (mod('rush') ? 1.3 : 1);
+    const quick = dt * slow;
     e.def.ai(e, quick);
-    if (mod('fire')) fireball(e, quick);
     e.stepping = hyp(e.x - bx, e.y - by) > 0.1;
     e.anim += dt * slow * (e.stepping || e.def.fly ? 1 : 0);
     if (Math.abs(p.x - e.x) > 3) e.face = p.x < e.x ? -1 : 1;

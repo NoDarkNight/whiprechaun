@@ -139,12 +139,6 @@ function drawFoe(g, e) {
     g.fillStyle = '#fdf6ec';
     for (let k = 0; k < 6; k++) { const a = G.time * 2.4 + (k / 6) * TAU; g.fillRect(Math.round(e.x + Math.cos(a) * (e.r + 10)), Math.round(midY(e) + Math.sin(a) * (e.r + 10)), 2, 2); }
   }
-  if (mod('fire') && !e.hidden && !e.shield && e.spawn <= 0 && e.fire < FIRE_TELL) {
-    const k = 1 - e.fire / FIRE_TELL, fy = e.y - lift - e.h - 9;
-    glow(g, e.x, fy, 8 + k * 8, '#f08a24', 0.4);
-    g.fillStyle = '#d8323c'; disc(g, e.x, fy, 1.5 + k * 2.5);
-    g.fillStyle = '#ffd84a'; disc(g, e.x, fy + 0.5, 0.5 + k * 1.5);
-  }
   if (e.state === 'dizzy') {
     for (let i = 0; i < 3; i++) { const a = G.time * 6 + (i / 3) * TAU; rect(g, e.x + Math.cos(a) * (e.r + 1), e.y - e.h - 3 + Math.sin(a) * 2, 2, 2, '#ffd84a'); }
   }
